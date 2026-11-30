@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ListPage } from '../components/ListPage';
 import { StatusBadge, statusLabel } from '../components/ui';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { adminFetch } from '../lib/adminFetch';
+import { adminFetch, AdminApiError } from '../lib/adminFetch';
 import { useAdminQuery } from '../lib/useAdminQuery';
 import { useStickyState } from '../lib/useStickyState';
 import { formatDateTime, formatInr } from '../lib/format';
@@ -63,6 +63,8 @@ export function RidesPage() {
     issues ? `/admin/rides/payment-issues?${qs}` : `/admin/rides?${qs}`,
   );
 
+  const [actionErr, setActionErr] = useState<string | null>(null);
+
   async function resolveIssue() {
     if (!selectedId) return;
     if (note.trim().length < 3) {
@@ -80,7 +82,13 @@ export function RidesPage() {
       reload();
       detail.reload();
     } catch (e) {
-      setResolveErr(e instanceof Error ? e.message : 'Could not save');
+      if (e instanceof AdminApiError && e.status === 409) {
+        setResolveErr('This ride was changed by someone else. It was refreshed: check it before trying again.');
+        reload();
+        detail.reload();
+      } else {
+        setResolveErr(e instanceof Error ? e.message : 'Could not save');
+      }
     } finally {
       setBusy(false);
     }
@@ -97,6 +105,19 @@ export function RidesPage() {
         body: JSON.stringify({ reasonCode: 'admin_cancel', reasonText: 'Ops cancel' }),
       });
       setCancelOpen(false);
+      setActionErr(null);
+      reload();
+      detail.reload();
+    } catch (e) {
+      // 409 = the ride already moved on (the pilot finished it, the rider cancelled, another admin cancelled).
+      setCancelOpen(false);
+      setActionErr(
+        e instanceof AdminApiError && e.status === 409
+          ? 'This ride already changed (finished or cancelled by someone else). It was refreshed.'
+          : e instanceof Error
+            ? e.message
+            : 'Could not cancel the ride',
+      );
       reload();
       detail.reload();
     } finally {
@@ -106,6 +127,7 @@ export function RidesPage() {
 
   return (
     <>
+      {actionErr ? <div className="alert alert-danger mb-3">{actionErr}</div> : null}
       <ListPage
         title="Rides"
         page={page}

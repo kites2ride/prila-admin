@@ -47,7 +47,12 @@ export function Shell({ route, children }: Props) {
           className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-1 lg:flex-col lg:gap-0 lg:overflow-y-auto lg:overflow-x-hidden lg:pb-4"
         >
           {NAV_GROUPS.map((group) => (
-            <div key={group.label} className="flex gap-1 lg:mb-4 lg:block lg:space-y-0.5">
+            <div
+              key={group.label}
+              className={`flex gap-1 lg:mb-4 lg:block lg:space-y-0.5 ${
+                group.divider ? 'lg:mt-1 lg:border-t lg:border-[var(--prila-border-soft)] lg:pt-4' : ''
+              }`}
+            >
               <div className="hidden px-3 pb-1 text-xs font-medium text-slate-400 lg:block">
                 {group.label}
               </div>

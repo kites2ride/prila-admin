@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { adminFetch } from '../lib/adminFetch';
+import { adminFetch, AdminApiError } from '../lib/adminFetch';
+import { isValidRupees, paiseToRupeesInput, rupeesToPaise } from '../lib/currency';
+import { formatInr } from '../lib/format';
 import { useAdminQuery } from '../lib/useAdminQuery';
 import { MsgToast } from '../components/Toaster';
 
@@ -30,22 +32,87 @@ type Fare = {
   platformFeePaise: number;
 };
 
-const emptyFare = {
+type MoneyKey =
+  | 'baseFarePaise'
+  | 'perKmPaise'
+  | 'perMinutePaise'
+  | 'minimumFarePaise'
+  | 'waitingPerMinutePaise'
+  | 'cancellationFeePaise'
+  | 'platformFeePaise';
+type MultKey = 'nightMultiplier' | 'surgeMultiplier';
+type FareKey = MoneyKey | MultKey;
+
+/** The API field names stay exactly as they are; only what the admin sees changes. */
+const MONEY_FIELDS: { key: MoneyKey; label: string }[] = [
+  { key: 'baseFarePaise', label: 'Base Fare' },
+  { key: 'perKmPaise', label: 'Per Km Rate' },
+  { key: 'perMinutePaise', label: 'Per Minute Rate' },
+  { key: 'minimumFarePaise', label: 'Minimum Fare' },
+  { key: 'waitingPerMinutePaise', label: 'Waiting Charge (per min)' },
+  { key: 'cancellationFeePaise', label: 'Cancellation Fee' },
+  { key: 'platformFeePaise', label: 'Platform Fee' },
+];
+const MULT_FIELDS: { key: MultKey; label: string }[] = [
+  { key: 'nightMultiplier', label: 'Night Multiplier' },
+  { key: 'surgeMultiplier', label: 'Fixed Surge Multiplier' },
+];
+const LABEL: Record<FareKey, string> = Object.fromEntries(
+  [...MONEY_FIELDS, ...MULT_FIELDS].map((f) => [f.key, f.label]),
+) as Record<FareKey, string>;
+const isMoneyKey = (k: FareKey): k is MoneyKey => MONEY_FIELDS.some((m) => m.key === k);
+
+/** Form state: money in RUPEES and multipliers as plain numbers, all kept as text so typing "1." works. */
+type FareForm = Record<FareKey, string>;
+
+const DEFAULT_FARE_PAISE: Record<MoneyKey, number> = {
   baseFarePaise: 2000,
   perKmPaise: 800,
   perMinutePaise: 100,
   minimumFarePaise: 3000,
-  nightMultiplier: 1.2,
-  surgeMultiplier: 1,
   waitingPerMinutePaise: 100,
   cancellationFeePaise: 2000,
   platformFeePaise: 500,
 };
 
-const FIELD_HINTS: Partial<Record<string, string>> = {
+/** API fare (paise) -> form (rupees). The only place paise become rupees on load. */
+function toForm(f: Pick<Fare, FareKey>): FareForm {
+  const out = {} as FareForm;
+  for (const { key } of MONEY_FIELDS) out[key] = paiseToRupeesInput(f[key]);
+  for (const { key } of MULT_FIELDS) out[key] = String(f[key]);
+  return out;
+}
+
+const emptyFare: FareForm = toForm({ ...DEFAULT_FARE_PAISE, nightMultiplier: 1.2, surgeMultiplier: 1 });
+
+const FIELD_HINTS: Partial<Record<FareKey, string>> = {
   nightMultiplier: "Used during the city's night hours (Cities → Pricing times). 1 = no night fare.",
   surgeMultiplier: 'Fixed extra for this service on top of live surge. Keep 1 normally.',
 };
+
+/** Only the money fields are validated; the multipliers behave exactly as before. */
+const fareValid = (f: FareForm) => MONEY_FIELDS.every(({ key }) => isValidRupees(f[key]));
+
+/** Form (rupees) -> API payload (integer paise). The only place rupees become paise on save. */
+function toPayload(f: FareForm): Record<FareKey, number> {
+  const out = {} as Record<FareKey, number>;
+  for (const { key } of MONEY_FIELDS) out[key] = rupeesToPaise(f[key]);
+  for (const { key } of MULT_FIELDS) out[key] = Number(f[key]);
+  return out;
+}
+
+const SAMPLE_KM = 5;
+const SAMPLE_MIN = 12;
+/** Quick sanity figure: max(minimum, base + km*perKm + min*perMin) + platform fee. Before night / surge. */
+function sampleFarePaise(f: FareForm): number | null {
+  if (!fareValid(f)) return null;
+  const p = toPayload(f);
+  return Math.max(p.minimumFarePaise, p.baseFarePaise + SAMPLE_KM * p.perKmPaise + SAMPLE_MIN * p.perMinutePaise) + p.platformFeePaise;
+}
+/** A 5 km ride above this is almost certainly a rupees-vs-paise typo (₹1000). */
+const SAMPLE_WARN_PAISE = 100_000;
+
+const rupees = (paise: number) => formatInr(paise, { exact: paise % 100 !== 0 });
 
 export function ServicesFaresPage() {
   const servicesQ = useAdminQuery<{ items: Service[] }>('/admin/services');
@@ -54,9 +121,10 @@ export function ServicesFaresPage() {
   const effectiveCity = cityId || citiesQ.data?.items[0]?.id || '';
   const faresQ = useAdminQuery<{ items: Fare[] }>(
     effectiveCity ? `/admin/fares?cityId=${effectiveCity}` : null,
+    { resetOnPathChange: true }, // never show (or save) another city's fares in this form
   );
   const [serviceType, setServiceType] = useState('bike');
-  const [fare, setFare] = useState(emptyFare);
+  const [fare, setFare] = useState<FareForm>(emptyFare);
   const [preview, setPreview] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -65,21 +133,15 @@ export function ServicesFaresPage() {
   useEffect(() => {
     const existing = faresQ.data?.items.find((f) => f.serviceType === serviceType);
     if (existing) {
-      setFare({
-        baseFarePaise: existing.baseFarePaise,
-        perKmPaise: existing.perKmPaise,
-        perMinutePaise: existing.perMinutePaise,
-        minimumFarePaise: existing.minimumFarePaise,
-        nightMultiplier: existing.nightMultiplier,
-        surgeMultiplier: existing.surgeMultiplier,
-        waitingPerMinutePaise: existing.waitingPerMinutePaise,
-        cancellationFeePaise: existing.cancellationFeePaise,
-        platformFeePaise: existing.platformFeePaise,
-      });
+      setFare(toForm(existing));
     } else {
       setFare(emptyFare);
     }
   }, [faresQ.data, serviceType]);
+
+  // The form belongs to the city whose fares are loaded. While another city is loading it is empty and Save is off.
+  const switching =
+    faresQ.loading || !faresQ.data || faresQ.data.items.some((f) => f.cityId !== effectiveCity);
 
   async function toggleService(type: string, enabled: boolean) {
     await adminFetch(`/admin/services/${type}`, {
@@ -89,18 +151,49 @@ export function ServicesFaresPage() {
     servicesQ.reload();
   }
 
+  const saved = faresQ.data?.items.find((f) => f.serviceType === serviceType);
+  const baseline: FareForm = saved ? toForm(saved) : emptyFare;
+  const canSave = Boolean(effectiveCity) && !switching && fareValid(fare);
+  const sample = sampleFarePaise(fare);
+  const savedSample = sampleFarePaise(baseline);
+  const serviceName = servicesQ.data?.items.find((x) => x.type === serviceType)?.name ?? serviceType;
+  const cityName = citiesQ.data?.items.find((c) => c.id === effectiveCity)?.name ?? 'the selected city';
+
+  /** Every field that differs from what is saved, shown in rupees only. */
+  function changeSummary(): string {
+    const lines = (Object.keys(fare) as FareKey[])
+      .filter((k) =>
+        isMoneyKey(k) ? rupeesToPaise(fare[k]) !== rupeesToPaise(baseline[k]) : Number(fare[k]) !== Number(baseline[k]),
+      )
+      .map((k) => {
+        const show = (v: string) => (isMoneyKey(k) ? rupees(rupeesToPaise(v)) : `${Number(v)}×`);
+        return `${LABEL[k]}: ${saved ? `${show(baseline[k])} → ` : ''}${show(fare[k])}`;
+      });
+    return lines.length ? lines.join('\n') : 'No amounts changed.';
+  }
+
   async function saveFare() {
-    if (!effectiveCity) return;
+    if (!canSave) return;
     setErr(null);
     try {
       await adminFetch('/admin/fares', {
         method: 'PUT',
-        body: JSON.stringify({ cityId: effectiveCity, serviceType, ...fare }),
+        body: JSON.stringify({
+          cityId: effectiveCity,
+          serviceType,
+          ...toPayload(fare),
+          ...(saved ? { expectedVersion: saved.version } : {}),
+        }),
       });
       setMsg('Fare rule saved');
       faresQ.reload();
     } catch (ex) {
-      setErr(ex instanceof Error ? ex.message : 'Save failed');
+      if (ex instanceof AdminApiError && ex.status === 409) {
+        setErr('Someone else changed this fare while you were editing. The latest values were reloaded: check them and save again.');
+        faresQ.reload();
+      } else {
+        setErr(ex instanceof Error ? ex.message : 'Save failed');
+      }
     } finally {
       setConfirmOpen(false);
     }
@@ -122,7 +215,7 @@ export function ServicesFaresPage() {
           applySurge: true,
         }),
       });
-      setPreview(`Preview total: ₹${(data.breakdown.totalPaise / 100).toFixed(2)}`);
+      setPreview(`Preview total: ${formatInr(data.breakdown.totalPaise, { exact: true })}`);
     } catch (ex) {
       setErr(ex instanceof Error ? ex.message : 'Preview failed');
     }
@@ -132,7 +225,7 @@ export function ServicesFaresPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-[var(--prila-ink)]">Services & fares</h1>
-        <p className="mt-1 max-w-2xl text-sm text-slate-500">Money values are integer paise. Confirm before saving fare rules.</p>
+        <p className="mt-1 max-w-2xl text-sm text-slate-500">All fare amounts are in Rupees (₹). Confirm before saving fare rules.</p>
       </div>
       <MsgToast msg={msg} />
       {err ? <div className="alert alert-danger">{err}</div> : null}
@@ -141,10 +234,10 @@ export function ServicesFaresPage() {
         <h2 className="text-[15px] font-semibold text-[var(--prila-ink)]">Services</h2>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           {(servicesQ.data?.items ?? []).map((s) => (
-            <label key={s.type} className="flex items-center justify-between rounded-xl border border-slate-100 px-3 py-2 text-sm">
-              <span>
+            <label key={s.type} className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 px-3 py-2 text-sm">
+              <span className="flex flex-col items-start gap-0.5">
                 <span className="font-medium">{s.name}</span>
-                <span className="ml-2 text-xs text-slate-400">{s.type}</span>
+                <span className="rounded bg-slate-100 px-1.5 text-[11px] leading-4 text-slate-500">{s.type}</span>
               </span>
               <input type="checkbox" checked={s.enabled} onChange={(e) => void toggleService(s.type, e.target.checked)} />
             </label>
@@ -159,7 +252,12 @@ export function ServicesFaresPage() {
             <select
               className="field ml-2"
               value={effectiveCity}
-              onChange={(e) => setCityId(e.target.value)}
+              onChange={(e) => {
+                setFare(emptyFare); // clear at once: the old city's numbers must not sit in the form
+                setMsg(null);
+                setErr(null);
+                setCityId(e.target.value);
+              }}
             >
               {(citiesQ.data?.items ?? []).map((c) => (
                 <option key={c.id} value={c.id}>
@@ -177,7 +275,7 @@ export function ServicesFaresPage() {
             >
               {['bike', 'auto', 'parcel', 'logistics'].map((t) => (
                 <option key={t} value={t}>
-                  {t}
+                  {servicesQ.data?.items.find((x) => x.type === t)?.name ?? t}
                 </option>
               ))}
             </select>
@@ -185,25 +283,74 @@ export function ServicesFaresPage() {
         </div>
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {(Object.keys(fare) as Array<keyof typeof fare>).map((key) => (
+          {MONEY_FIELDS.map(({ key, label }) => {
+            const bad = !isValidRupees(fare[key]);
+            return (
+              <label key={key} className="text-xs font-medium text-slate-500">
+                {label}
+                <span className="relative mt-1 block">
+                  <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-slate-400" aria-hidden="true">
+                    ₹
+                  </span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step="0.5"
+                    min="0"
+                    className={`field w-full pl-7 ${bad ? 'border-rose-400' : ''}`}
+                    value={fare[key]}
+                    onChange={(e) => setFare({ ...fare, [key]: e.target.value })}
+                  />
+                </span>
+                {bad ? <span className="mt-1 block font-normal text-rose-600">Enter an amount in ₹ (up to 2 decimals)</span> : null}
+              </label>
+            );
+          })}
+          {MULT_FIELDS.map(({ key, label }) => (
             <label key={key} className="text-xs font-medium text-slate-500">
-              {key}
+              {label}
               <input
                 type="number"
                 step="any"
                 className="field mt-1 w-full"
                 value={fare[key]}
-                onChange={(e) => setFare({ ...fare, [key]: Number(e.target.value) })}
+                onChange={(e) => setFare({ ...fare, [key]: e.target.value })}
               />
               {FIELD_HINTS[key] ? <span className="mt-1 block font-normal text-slate-400">{FIELD_HINTS[key]}</span> : null}
             </label>
           ))}
         </div>
 
+        <p
+          className={`mt-4 rounded-lg px-3 py-2 text-sm ${
+            sample !== null && sample > SAMPLE_WARN_PAISE ? 'bg-amber-50 text-amber-800' : 'bg-slate-50 text-slate-600'
+          }`}
+          aria-live="polite"
+        >
+          <span className="font-medium">Sample Fare Estimate</span>{' '}
+          {sample === null ? (
+            '— fill in every amount to see it.'
+          ) : (
+            <>
+              — Sample {SAMPLE_KM} km, {SAMPLE_MIN} min ride: <span className="font-semibold">~{rupees(sample)}</span>
+              {saved && savedSample !== null && savedSample !== sample ? (
+                <span className="text-slate-400"> (saved rule: ~{rupees(savedSample)})</span>
+              ) : null}
+              <span className="text-slate-400"> · before night / surge</span>
+              {sample > SAMPLE_WARN_PAISE ? (
+                <span className="block text-xs">
+                  That is unusually high for {SAMPLE_KM} km. Check the amounts are in rupees (₹20, not ₹2000).
+                </span>
+              ) : null}
+            </>
+          )}
+        </p>
+
         <div className="mt-4 flex flex-wrap gap-2">
           <button
             type="button"
             className="btn btn-primary"
+            disabled={!canSave}
             onClick={() => setConfirmOpen(true)}
           >
             Save fare rule
@@ -218,7 +365,9 @@ export function ServicesFaresPage() {
       <ConfirmDialog
         open={confirmOpen}
         title="Confirm fare change"
-        body={`Update ${serviceType} fares for selected city?\nBase ${fare.baseFarePaise} paise · perKm ${fare.perKmPaise} · min ${fare.minimumFarePaise}`}
+        body={`Update ${serviceName} fares for ${cityName}?\n\n${changeSummary()}${
+          sample !== null ? `\n\nSample ${SAMPLE_KM} km, ${SAMPLE_MIN} min ride: ~${rupees(sample)}` : ''
+        }`}
         confirmLabel="Save fares"
         onCancel={() => setConfirmOpen(false)}
         onConfirm={() => void saveFare()}

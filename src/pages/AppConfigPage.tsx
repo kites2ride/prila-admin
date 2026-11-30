@@ -13,6 +13,7 @@ type KycDoc = { id: string; label: string; required: boolean };
 
 /** What the backend stores (subset used by this editor). */
 type ConfigValue = {
+  age?: { minSignupAge?: number; studentMinAge?: number; studentMaxAge?: number };
   flags?: Record<string, boolean>;
   languages?: string[];
   home?: { tilesOrder?: string[]; recentPlacesEnabled?: boolean; promoSectionEnabled?: boolean };
@@ -30,6 +31,7 @@ type Meta = {
   limits: {
     tilesOrder: { min: number; max: number };
     languages: { min: number; max: number };
+    age?: { min: number; max: number };
     locationUpdateIntervalSec: { min: number; max: number };
     locationDistanceFilterM: { min: number; max: number };
     kyc: { maxDocsPerVehicle: number; idPattern: string; labelMax: number };
@@ -37,6 +39,9 @@ type Meta = {
 };
 
 type Form = {
+  minSignupAge: string;
+  studentMinAge: string;
+  studentMaxAge: string;
   flags: Record<string, boolean>;
   languages: string[];
   tilesOrder: string[];
@@ -57,6 +62,9 @@ function fromServer(meta: Meta, v: ConfigValue): Form {
   // Keep flags the apps/ops use that are not in the catalog, so saving never silently drops them.
   for (const [k, on] of Object.entries(v.flags ?? {})) if (!(k in flags)) flags[k] = on;
   return {
+    minSignupAge: String(v.age?.minSignupAge ?? 17),
+    studentMinAge: String(v.age?.studentMinAge ?? 17),
+    studentMaxAge: String(v.age?.studentMaxAge ?? 21),
     flags,
     languages: v.languages ?? ['en'],
     tilesOrder: v.home?.tilesOrder ?? [],
@@ -73,6 +81,11 @@ function fromServer(meta: Meta, v: ConfigValue): Form {
 function toServer(app: AppKey, f: Form): ConfigValue {
   if (app === 'customer') {
     return {
+      age: {
+        minSignupAge: Number(f.minSignupAge),
+        studentMinAge: Number(f.studentMinAge),
+        studentMaxAge: Number(f.studentMaxAge),
+      },
       flags: f.flags,
       languages: f.languages,
       home: {
@@ -96,6 +109,7 @@ type Errors = {
   tiles?: string;
   interval?: string;
   distance?: string;
+  age?: string;
   kyc: Record<string, Record<number, { id?: string; label?: string }> & { _?: string }>;
 };
 
@@ -104,6 +118,16 @@ function validate(app: AppKey, f: Form, m: Meta): Errors {
   if (f.languages.length < m.limits.languages.min) e.languages = 'Select at least one language';
   if (app === 'customer') {
     if (f.tilesOrder.length < m.limits.tilesOrder.min) e.tiles = 'Show at least one service tile';
+    const lim = m.limits.age ?? { min: 10, max: 99 };
+    const ages = [f.minSignupAge, f.studentMinAge, f.studentMaxAge].map(Number);
+    if (
+      [f.minSignupAge, f.studentMinAge, f.studentMaxAge].some((s) => s.trim() === '') ||
+      ages.some((n) => !Number.isInteger(n) || n < lim.min || n > lim.max)
+    ) {
+      e.age = `Whole numbers from ${lim.min} to ${lim.max}`;
+    } else if (ages[1]! > ages[2]!) {
+      e.age = 'Student min age must not exceed student max age';
+    }
   } else {
     const iv = m.limits.locationUpdateIntervalSec;
     const di = m.limits.locationDistanceFilterM;
@@ -136,7 +160,7 @@ function validate(app: AppKey, f: Form, m: Meta): Errors {
 }
 
 const hasErrors = (e: Errors) =>
-  Boolean(e.languages || e.tiles || e.interval || e.distance || Object.keys(e.kyc).length);
+  Boolean(e.languages || e.tiles || e.interval || e.distance || e.age || Object.keys(e.kyc).length);
 
 /* ───────────── diff ───────────── */
 
@@ -150,6 +174,8 @@ function flat(app: AppKey, f: Form, m: Meta): Record<string, string> {
     o['Home tiles (order)'] = f.tilesOrder.join(' → ') || '—';
     o['Recent places'] = f.recentPlacesEnabled ? 'ON' : 'off';
     o['Promo section'] = f.promoSectionEnabled ? 'ON' : 'off';
+    o['Min signup age'] = f.minSignupAge;
+    o['Student age range'] = `${f.studentMinAge}–${f.studentMaxAge}`;
   } else {
     o['Location interval'] = `${f.intervalSec}s`;
     o['Location distance filter'] = `${f.distanceM}m`;
@@ -427,6 +453,27 @@ function AppConfigEditor({ app, onDirty }: { app: AppKey; onDirty: (d: boolean) 
               <p className="text-xs text-slate-500">Content is managed under Home promo.</p>
             </div>
             <Toggle checked={form.promoSectionEnabled} label="Promo section" onChange={(v) => patch({ promoSectionEnabled: v })} />
+          </div>
+          <div className="border-t border-slate-200 pt-4">
+            <p className="text-sm font-medium text-slate-800">Age rules</p>
+            <p className="mb-3 text-xs text-slate-500">
+              Applied by the server on sign-up and student coupons. The customer app picks changes up on its next launch, no release needed.
+            </p>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="Minimum signup age" htmlFor={id('age-min')}>
+                <input id={id('age-min')} inputMode="numeric" className={inputCls(!!shown?.age)} value={form.minSignupAge}
+                  onChange={(e) => patch({ minSignupAge: e.target.value.replace(/[^\d]/g, '') })} />
+              </Field>
+              <Field label="Student min age" htmlFor={id('age-smin')}>
+                <input id={id('age-smin')} inputMode="numeric" className={inputCls(!!shown?.age)} value={form.studentMinAge}
+                  onChange={(e) => patch({ studentMinAge: e.target.value.replace(/[^\d]/g, '') })} />
+              </Field>
+              <Field label="Student max age" htmlFor={id('age-smax')}>
+                <input id={id('age-smax')} inputMode="numeric" className={inputCls(!!shown?.age)} value={form.studentMaxAge}
+                  onChange={(e) => patch({ studentMaxAge: e.target.value.replace(/[^\d]/g, '') })} />
+              </Field>
+            </div>
+            {shown?.age ? <p className="mt-2 text-xs text-red-600" role="alert">{shown.age}</p> : null}
           </div>
         </Card>
       ) : (

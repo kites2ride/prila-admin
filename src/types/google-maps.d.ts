@@ -135,10 +135,48 @@ declare namespace google.maps {
     addListener(eventName: 'click', handler: (e: MapMouseEvent) => void): MapsEventListener;
   }
 
-  function importLibrary(name: 'maps' | 'marker' | 'core'): Promise<unknown>;
+  function importLibrary(name: 'maps' | 'marker' | 'core' | 'places' | 'geocoding'): Promise<unknown>;
 
   namespace event {
     function clearInstanceListeners(instance: object): void;
+  }
+
+  /** Geocoding (fallback place search). */
+  interface GeocoderResult {
+    formatted_address: string;
+    address_components: Array<{ long_name: string; short_name: string; types: string[] }>;
+    geometry: { location: LatLng };
+  }
+  class Geocoder {
+    geocode(req: { address?: string; region?: string }): Promise<{ results: GeocoderResult[] }>;
+  }
+
+  /** Places API (New): autocomplete suggestions + place details. */
+  namespace places {
+    class AutocompleteSessionToken {}
+    interface PlacePrediction {
+      placeId: string;
+      text: { text: string };
+      mainText?: { text: string } | null;
+      secondaryText?: { text: string } | null;
+      toPlace(): Place;
+    }
+    interface AutocompleteSuggestionResult {
+      placePrediction: PlacePrediction | null;
+    }
+    class AutocompleteSuggestion {
+      static fetchAutocompleteSuggestions(req: {
+        input: string;
+        sessionToken?: AutocompleteSessionToken;
+        includedRegionCodes?: string[];
+        includedPrimaryTypes?: string[];
+      }): Promise<{ suggestions: AutocompleteSuggestionResult[] }>;
+    }
+    class Place {
+      displayName?: string | null;
+      location?: LatLng | null;
+      fetchFields(req: { fields: string[] }): Promise<{ place: Place }>;
+    }
   }
 
   namespace marker {

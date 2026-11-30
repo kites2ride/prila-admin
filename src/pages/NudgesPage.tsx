@@ -30,7 +30,7 @@ export function NudgesPage() {
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-semibold text-[var(--prila-ink)]">Nudges</h1>
-        <p className="mt-1 max-w-2xl text-sm text-slate-500">Cron every 15 min when enabled</p>
+        <p className="mt-1 max-w-2xl text-sm text-slate-500">Checked every 15 minutes while a rule is enabled. Nudges never send between 10 PM and 8 AM IST, and nobody gets more than one per day. Turn rules on one at a time.</p>
       </div>
       {error ? <div className="alert alert-danger">{error}</div> : null}
       {loading ? <div className="prila-skel h-24 w-full" /> : null}

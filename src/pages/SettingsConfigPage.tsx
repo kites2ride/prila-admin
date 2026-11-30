@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Card, Toggle, inputCls } from '../components/formKit';
-import { adminFetch } from '../lib/adminFetch';
+import { adminFetch, AdminApiError } from '../lib/adminFetch';
 import { useAdminQuery } from '../lib/useAdminQuery';
 import { MsgToast } from '../components/Toaster';
 import { SaveButton } from '../components/SaveButton';
@@ -363,13 +363,23 @@ export function SettingsConfigPage({ title, configKey, description, banner, cros
       }
       const next = await adminFetch<ConfigPayload>(`/admin/config/${configKey}`, {
         method: 'PATCH',
-        body: JSON.stringify({ value: toServer(meta!, form!, base) }),
+        body: JSON.stringify({ value: toServer(meta!, form!, base), ...(version !== null ? { expectedVersion: version } : {}) }),
       });
       apply(next, meta!);
       setTouched(false);
       setMsg(`Saved · version ${next.version}. Live within about a minute.`);
     } catch (ex) {
-      setErr(ex instanceof Error ? ex.message : 'Save failed');
+      if (ex instanceof AdminApiError && ex.status === 409) {
+        // Lost the race: show what is live now and ask the admin to review before saving again.
+        try {
+          apply(await adminFetch<ConfigPayload>(`/admin/config/${configKey}`), meta!);
+        } catch {
+          /* keep the form as is */
+        }
+        setErr('Someone else saved this setting first. Their version was loaded: review it and save again.');
+      } else {
+        setErr(ex instanceof Error ? ex.message : 'Save failed');
+      }
     } finally {
       setSaving(false);
       setConfirmOpen(false);

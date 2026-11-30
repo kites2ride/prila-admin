@@ -10,16 +10,18 @@ import { getRoute, navigate, onRouteChange, type RouteId } from './lib/pathRoute
 import { LoginPage } from './pages/LoginPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { AppConfigPage } from './pages/AppConfigPage';
-import { CitiesPage } from './pages/CitiesPage';
-import { ZonesPage } from './pages/ZonesPage';
+import { ServiceAreasPage } from './pages/ServiceAreasPage';
 import { LiveMapPage } from './pages/LiveMapPage';
 import { KycReviewPage } from './pages/KycReviewPage';
 import { LandmarksPage } from './pages/LandmarksPage';
 import { ServicesFaresPage } from './pages/ServicesFaresPage';
+import { ServiceControlPage } from './pages/ServiceControlPage';
 import { AuditPage } from './pages/AuditPage';
 import { RidesPage } from './pages/RidesPage';
 import { PayoutsPage } from './pages/PayoutsPage';
 import { PilotsPage } from './pages/PilotsPage';
+import { CustomersPage } from './pages/CustomersPage';
+import { BroadcastPage } from './pages/BroadcastPage';
 import { PushPage } from './pages/PushPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
@@ -70,19 +72,10 @@ function renderPage(route: RouteId) {
       return <LiveMapPage />;
     case 'kyc':
       return <KycReviewPage />;
-    case 'zones':
-      return <ZonesPage />;
+    case 'service-areas':
+      return <ServiceAreasPage />;
     case 'landmarks':
       return <LandmarksPage />;
-    case 'zone-rules':
-      return (
-        <SettingsConfigPage
-          title="Zone rules"
-          configKey="zones"
-          description="Service-area enforcement and the messages riders and pilots see when outside it. Draw the zones themselves on Zones (map)."
-          banner="Enforcement decides who can book and who can go online. With no enabled service zone, enforcement is skipped automatically."
-        />
-      );
     case 'maps':
       return (
         <SettingsConfigPage
@@ -102,10 +95,14 @@ function renderPage(route: RouteId) {
       );
     case 'pilots':
       return <PilotsPage />;
+    case 'customers':
+      return <CustomersPage />;
     case 'payouts':
       return <PayoutsPage />;
     case 'home-promo':
       return <HomePromoPage />;
+    case 'broadcast':
+      return <BroadcastPage />;
     case 'push':
       return <PushPage />;
     case 'reports':
@@ -136,10 +133,10 @@ function renderPage(route: RouteId) {
       );
     case 'app-update':
       return <AppUpdatePage />;
-    case 'cities':
-      return <CitiesPage />;
     case 'services-fares':
       return <ServicesFaresPage />;
+    case 'service-control':
+      return <ServiceControlPage />;
     case 'rides':
       return <RidesPage />;
     case 'audit':

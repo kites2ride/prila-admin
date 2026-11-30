@@ -2,14 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { adminFetch, AdminApiError } from '../lib/adminFetch';
 import { loadGoogleMaps, MAP_ID, mapsConfigured } from '../lib/googleMaps';
-import { areaKm2, fromGeoJson, parseLatLng, toGeoJson, validateZone, type LatLng } from '../lib/polygon';
+import { areaKm2, circlePolygon, fromGeoJson, toGeoJson, validateZone, type LatLng } from '../lib/polygon';
+import { PlaceSearchInput } from '../components/PlaceSearchInput';
 import { useAdminQuery } from '../lib/useAdminQuery';
 import { MsgToast } from '../components/Toaster';
 
 type ServiceType = 'bike' | 'auto' | 'parcel' | 'logistics';
 const SERVICES: ServiceType[] = ['bike', 'auto', 'parcel', 'logistics'];
 
-type City = { id: string; name: string; center: { lng: number; lat: number } };
+type City = { id: string; name: string; center: { lng: number; lat: number }; services: string[] };
 type Zone = {
   id: string;
   cityId: string;
@@ -52,11 +53,12 @@ function zoneColor(z: Pick<Zone, 'type' | 'enabled'>) {
   return z.type === 'blocked' ? COLORS.blocked : COLORS.service;
 }
 
-export function ZonesPage() {
-  const citiesQ = useAdminQuery<{ items: City[] }>('/admin/cities');
-  const [cityId, setCityId] = useState('');
-  const activeCityId = cityId || citiesQ.data?.items[0]?.id || '';
-  const city = citiesQ.data?.items.find((c) => c.id === activeCityId);
+const QUICK_RADII = [2, 5, 10];
+
+/** The map + zones for ONE city. The city is chosen in the Service areas header; this never has its own picker. */
+export function ZonesPage({ cities, cityId }: { cities: City[]; cityId: string }) {
+  const activeCityId = cityId;
+  const city = cities.find((c) => c.id === activeCityId);
   const zonesQ = useAdminQuery<ZonesPayload>(activeCityId ? `/admin/zones?cityId=${activeCityId}` : null);
   const [showDemand, setShowDemand] = useState(false);
   const demandQ = useAdminQuery<Demand>(showDemand ? '/admin/zones/demand-outside?days=7&limit=100' : null);
@@ -69,8 +71,12 @@ export function ZonesPage() {
   const [editingId, setEditingId] = useState<string | null | undefined>(undefined); // undefined = not editing, null = new
   const [form, setForm] = useState<Form>(EMPTY_FORM);
   const [drawing, setDrawing] = useState(false);
+  const [creating, setCreating] = useState(false); // choosing how to start a new zone
+  const [radiusKm, setRadiusKm] = useState(5);
+  const [pickCenter, setPickCenter] = useState(false); // next map click = centre of a quick-radius zone
   const [vertexTick, setVertexTick] = useState(0);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -88,12 +94,18 @@ export function ZonesPage() {
   const staticPolys = useRef(new Map<string, google.maps.Polygon>());
   const editPoly = useRef<google.maps.Polygon | null>(null);
   const editPathListeners = useRef<google.maps.MapsEventListener[]>([]);
+  // Undo: a snapshot of the outline after every change (drag, add, remove, clear). `restoring` = we are writing it back.
+  const history = useRef<LatLng[][]>([]);
+  const restoring = useRef(false);
   const testMarker = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
   const demandCircles = useRef<google.maps.Circle[]>([]);
 
   // Latest values for map listeners (registered once).
-  const live = useRef({ drawing, pickingPoint, editing: editingId !== undefined });
-  live.current = { drawing, pickingPoint, editing: editingId !== undefined };
+  const live = useRef({ drawing, pickingPoint, pickCenter, editing: editingId !== undefined });
+  live.current = { drawing, pickingPoint, pickCenter, editing: editingId !== undefined };
+  const startEditRef = useRef<(z: Zone | null, o?: { points?: LatLng[]; name?: string }) => void>(() => undefined);
+  const radiusRef = useRef(radiusKm);
+  radiusRef.current = radiusKm;
 
   const zones = useMemo(() => zonesQ.data?.items ?? [], [zonesQ.data]);
   const enforcement = zonesQ.data?.enforcement;
@@ -147,7 +159,7 @@ export function ZonesPage() {
   useEffect(() => {
     if (!mapsReady || !mapDiv.current || map.current) return;
     const m = new google.maps.Map(mapDiv.current, {
-      center: { lat: 17.99, lng: 79.56 },
+      center: city?.center ?? { lat: 17.99, lng: 79.56 },
       zoom: 12,
       mapId: MAP_ID,
       clickableIcons: false,
@@ -164,6 +176,12 @@ export function ZonesPage() {
         void runTestRef.current(pt);
         return;
       }
+      if (live.current.pickCenter) {
+        setPickCenter(false);
+        setCreating(false);
+        startEditRef.current(null, { points: circlePolygon(pt, radiusRef.current), name: '' });
+        return;
+      }
       if (live.current.editing && live.current.drawing && editPoly.current) {
         editPoly.current.getPath().push(new google.maps.LatLng(pt.lat, pt.lng));
       }
@@ -173,16 +191,39 @@ export function ZonesPage() {
 
   // cursor feedback
   useEffect(() => {
-    map.current?.setOptions({ draggableCursor: pickingPoint || (editingId !== undefined && drawing) ? 'crosshair' : null });
-  }, [pickingPoint, drawing, editingId, mapsReady]);
+    map.current?.setOptions({ draggableCursor: pickingPoint || pickCenter || (editingId !== undefined && drawing) ? 'crosshair' : null });
+  }, [pickingPoint, pickCenter, drawing, editingId, mapsReady]);
 
-  // centre on city change
+  // Show the selected city: fit all of ITS zones, or sit on its centre while it has none. Never stay on another city.
+  const fitPoints = useCallback((groups: LatLng[][]) => {
+    const m = map.current;
+    if (!m) return;
+    const pts = groups.flat();
+    if (!pts.length) return;
+    const b = new google.maps.LatLngBounds();
+    for (const p of pts) b.extend(p);
+    m.fitBounds(b, 48);
+  }, []);
+
   useEffect(() => {
-    if (map.current && city) {
+    if (!mapsReady || !map.current || !city) return;
+    const mine = zones.filter((z) => z.cityId === city.id);
+    if (mine.length) fitPoints(mine.map((z) => fromGeoJson(z.coordinates)));
+    else {
       map.current.setCenter(city.center);
       map.current.setZoom(12);
     }
-  }, [city, mapsReady]);
+    // zones for a newly picked city arrive a moment later: re-fit then
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapsReady, city?.id, zonesQ.data]);
+
+  // switching city abandons any half-made zone
+  useEffect(() => {
+    cancelEdit();
+    setCreating(false);
+    setPickCenter(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeCityId]);
 
   // ---------- draw saved zones
   useEffect(() => {
@@ -218,9 +259,21 @@ export function ZonesPage() {
     }
   }, [zones, mapsReady]);
 
+  // Saved zones only react to clicks while nothing else is going on. While drawing / picking a centre / testing a
+  // point the click must reach the MAP: a polygon under the cursor would otherwise swallow it (you could not draw a
+  // blocked zone inside a service zone, or centre a quick radius on top of one).
   useEffect(() => {
-    for (const [id, p] of staticPolys.current) p.setVisible(id !== editingId);
-  }, [editingId]);
+    const idle = editingId === undefined && !creating && !pickCenter && !pickingPoint;
+    for (const [id, p] of staticPolys.current) {
+      p.setVisible(id !== editingId);
+      p.setOptions({ clickable: idle });
+    }
+  }, [editingId, creating, pickCenter, pickingPoint, zones, mapsReady]);
+
+  // the outline being drawn must not swallow clicks either, or points could not be added inside its own area
+  useEffect(() => {
+    editPoly.current?.setOptions({ clickable: !drawing });
+  }, [drawing, editingId]);
 
   // ---------- demand overlay
   useEffect(() => {
@@ -266,13 +319,15 @@ export function ZonesPage() {
     }
   }
 
-  function startEdit(z: Zone | null) {
+  function startEdit(z: Zone | null, preset?: { points?: LatLng[]; name?: string }) {
     if (!map.current) return;
     stopEditPoly();
     setMsg(null);
     setErr(null);
     const path = new google.maps.MVCArray<google.maps.LatLng>(
-      z ? fromGeoJson(z.coordinates).map((p) => new google.maps.LatLng(p.lat, p.lng)) : [],
+      z
+        ? fromGeoJson(z.coordinates).map((p) => new google.maps.LatLng(p.lat, p.lng))
+        : (preset?.points ?? []).map((p) => new google.maps.LatLng(p.lat, p.lng)),
     );
     const poly = new google.maps.Polygon({
       map: map.current,
@@ -291,24 +346,58 @@ export function ZonesPage() {
       if (e.vertex !== undefined && poly.getPath().getLength() > 0) poly.getPath().removeAt(e.vertex);
     });
     const bump = () => setVertexTick((t) => t + 1);
+    history.current = [path.getArray().map((q) => q.toJSON())];
+    const changed = () => {
+      if (!restoring.current) {
+        const snap = path.getArray().map((q) => q.toJSON());
+        const last = history.current[history.current.length - 1];
+        if (!last || JSON.stringify(last) !== JSON.stringify(snap)) history.current = [...history.current.slice(-199), snap];
+      }
+      bump();
+    };
     editPathListeners.current = [
-      poly.getPath().addListener('insert_at', bump),
-      poly.getPath().addListener('remove_at', bump),
-      poly.getPath().addListener('set_at', bump),
+      path.addListener('insert_at', changed),
+      path.addListener('remove_at', changed),
+      path.addListener('set_at', changed),
     ];
     editPoly.current = poly;
     setEditingId(z ? z.id : null);
     setForm(
       z
         ? { cityId: z.cityId, name: z.name, type: z.type, district: z.district, services: z.services, enabled: z.enabled }
-        : { ...EMPTY_FORM, cityId: activeCityId, district: '' },
+        : { ...EMPTY_FORM, cityId: activeCityId, district: '', name: preset?.name ?? '' },
     );
-    setDrawing(!z); // new zone: start in "add points" mode
+    setDrawing(!z && !preset?.points); // custom polygon: start in "add points" mode; a quick radius is already drawn
+    setCreating(false);
     bump();
+    // Bring the zone being edited / created into view.
+    const pts = z ? fromGeoJson(z.coordinates) : (preset?.points ?? []);
+    if (pts.length) fitPoints([pts]);
+  }
+  startEditRef.current = startEdit;
+
+  /** Replace the outline in one go (undo / clear) without filling the undo history with every step. */
+  function replacePath(pts: LatLng[], record: boolean) {
+    const path = editPoly.current?.getPath();
+    if (!path) return;
+    restoring.current = true;
+    path.clear();
+    for (const q of pts) path.push(new google.maps.LatLng(q.lat, q.lng));
+    restoring.current = false;
+    if (record) history.current = [...history.current.slice(-199), pts];
+    setVertexTick((t) => t + 1);
+  }
+
+  function undo() {
+    if (history.current.length <= 1) return;
+    history.current = history.current.slice(0, -1);
+    replacePath(history.current[history.current.length - 1]!, false);
   }
 
   function cancelEdit() {
     stopEditPoly();
+    setCreating(false);
+    setPickCenter(false);
     setEditingId(undefined);
     setDrawing(false);
     setForm(EMPTY_FORM);
@@ -359,6 +448,29 @@ export function ZonesPage() {
     }
   }
 
+  async function remove() {
+    if (!editingId || !editingZone) return;
+    setDeleteOpen(false);
+    setSaving(true);
+    setErr(null);
+    try {
+      await adminFetch(`/admin/zones/${editingId}?expectedVersion=${editingZone.version}`, { method: 'DELETE' });
+      setMsg(`Zone "${editingZone.name}" deleted.`);
+      cancelEdit();
+      zonesQ.reload();
+    } catch (e) {
+      setErr(
+        e instanceof AdminApiError && e.code === 'VERSION_CONFLICT'
+          ? 'Someone else changed this zone. Cancel, reload and try again.'
+          : e instanceof Error
+            ? e.message
+            : 'Delete failed',
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const confirmBody = editingId !== undefined
     ? [
         `${editingId ? 'Update' : 'Create'} ${form.type} zone "${form.name.trim()}" in ${city?.name ?? 'this city'}.`,
@@ -370,41 +482,27 @@ export function ZonesPage() {
       ].join('\n')
     : '';
 
-  function testFromText() {
-    const pt = parseLatLng(testText);
-    if (!pt) {
-      setTestErr('Enter "lat, lng" e.g. 17.9950, 79.5560');
-      return;
-    }
-    void runTest(pt);
-  }
+  // Services the city offers that no active service zone covers (a zone with no services ticked covers all).
+  const coverageHint = useMemo(() => {
+    if (!city) return null;
+    const mine = zones.filter((z) => z.cityId === city.id && z.enabled && z.type === 'service');
+    const label = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+    const offered = city.services;
+    if (!offered.length) return null;
+    if (!mine.length) return zonesQ.loading ? null : `${city.name} has no active service zone yet, so none of its services can take rides.`;
+    const uncovered = offered.filter((sv) => !mine.some((z) => !z.services.length || z.services.includes(sv as ServiceType)));
+    return uncovered.length
+      ? `${uncovered.map(label).join(', ')} ${uncovered.length > 1 ? 'are' : 'is'} offered in ${city.name} but no active service zone covers ${uncovered.length > 1 ? 'them' : 'it'}. Edit a zone's services or add a zone.`
+      : null;
+  }, [city, zones, zonesQ.loading]);
 
   // ---------- UI
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-[var(--prila-ink)]">Zones</h1>
-          <p className="mt-1 max-w-2xl text-sm text-slate-500">
-            Green = service (rides allowed). Red = blocked (no pickups). Grey = disabled. The server enforces these on
-            estimate, booking and pilot go-online.
-          </p>
-        </div>
-        <select
-          className="field"
-          value={activeCityId}
-          onChange={(e) => {
-            cancelEdit();
-            setCityId(e.target.value);
-          }}
-        >
-          {(citiesQ.data?.items ?? []).map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </div>
+      <p className="max-w-2xl text-sm text-slate-500">
+        Green = service (rides allowed). Red = blocked (no pickups). Grey = disabled. The server enforces these on
+        estimate, booking and pilot go-online.
+      </p>
 
       {enforcement && !enforcement.active ? (
         <div className="alert alert-warn">
@@ -442,6 +540,11 @@ export function ZonesPage() {
               point to delete it.
             </div>
           ) : null}
+          {pickCenter ? (
+            <div className="absolute left-3 top-3 rounded-xl bg-violet-600 px-3 py-2 text-xs text-white shadow">
+              Click the map where the {radiusKm} km zone should be centred.
+            </div>
+          ) : null}
           {pickingPoint ? (
             <div className="absolute left-3 top-3 rounded-xl bg-violet-600 px-3 py-2 text-xs text-white shadow">
               Click anywhere on the map to test that point.
@@ -450,9 +553,59 @@ export function ZonesPage() {
         </div>
 
         <div className="space-y-4">
-          {editingId !== undefined ? (
+          {editingId === undefined && creating ? (
+            <section className="space-y-3 rounded-2xl border border-violet-200 bg-white p-4">
+              <h2 className="text-[15px] font-semibold text-[var(--prila-ink)]">New zone</h2>
+              <div className="space-y-2 rounded-xl border border-[var(--prila-border)] p-3">
+                <div className="text-sm font-semibold">Quick radius</div>
+                <p className="text-xs text-slate-500">A round starter zone you can reshape before saving.</p>
+                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Radius in km">
+                  {QUICK_RADII.map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      role="radio"
+                      aria-checked={radiusKm === r}
+                      onClick={() => setRadiusKm(r)}
+                      className={`rounded-lg border px-3 py-1 text-sm ${radiusKm === r ? 'border-violet-600 bg-violet-50 font-semibold text-violet-700' : 'border-slate-200'}`}
+                    >
+                      {r} km
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={!city}
+                    onClick={() => city && startEdit(null, { points: circlePolygon(city.center, radiusKm), name: `${city.name} ${zones.length ? 'zone' : 'core'}` })}
+                  >
+                    Around {city?.name ?? 'city'} centre
+                  </button>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPickCenter((p) => !p)}>
+                    {pickCenter ? 'Click the map… (cancel)' : 'Pick centre on map'}
+                  </button>
+                </div>
+              </div>
+              <div className="space-y-2 rounded-xl border border-[var(--prila-border)] p-3">
+                <div className="text-sm font-semibold">Draw on map</div>
+                <p className="text-xs text-slate-500">Click points to mark any Service or Blocked area. Undo the last point, then close the shape.</p>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => startEdit(null)}>
+                  Start drawing
+                </button>
+              </div>
+              <button type="button" className="link text-sm font-medium" onClick={() => { setCreating(false); setPickCenter(false); }}>
+                Cancel
+              </button>
+            </section>
+          ) : editingId !== undefined ? (
             <section className="space-y-3 rounded-2xl border border-violet-200 bg-white p-4">
               <h2 className="text-[15px] font-semibold text-[var(--prila-ink)]">{editingId ? `Edit zone (v${editingZone?.version ?? 1})` : 'New zone'}</h2>
+              <p className="-mt-1 text-xs text-slate-500">
+                {drawing
+                  ? 'Click the map to add points, then press Close shape.'
+                  : 'Drag a corner to move it, drag a small mid-point to add one, right-click a corner to delete it.'}
+              </p>
               <input
                 className="field w-full"
                 placeholder="Name, e.g. Hanamkonda core"
@@ -475,7 +628,7 @@ export function ZonesPage() {
                   onChange={(e) => setForm({ ...form, cityId: e.target.value })}
                   aria-label="City this zone belongs to"
                 >
-                  {(citiesQ.data?.items ?? []).map((c) => (
+                  {cities.map((c) => (
                     <option key={c.id} value={c.id}>
                       City: {c.name}
                     </option>
@@ -515,18 +668,25 @@ export function ZonesPage() {
               </label>
 
               <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className={`rounded-xl border px-3 py-1.5 text-sm ${drawing ? 'border-violet-600 bg-violet-50 text-violet-700' : 'border-slate-200'}`}
-                  onClick={() => setDrawing((d) => !d)}
-                >
-                  {drawing ? 'Adding points: on' : 'Add points'}
-                </button>
+                {drawing ? (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={points.length < 3}
+                    onClick={() => setDrawing(false)}
+                  >
+                    Close shape
+                  </button>
+                ) : (
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setDrawing(true)}>
+                    Add points
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  disabled={points.length === 0}
-                  onClick={() => editPoly.current?.getPath().pop()}
+                  disabled={history.current.length <= 1}
+                  onClick={undo}
                 >
                   Undo
                 </button>
@@ -535,7 +695,7 @@ export function ZonesPage() {
                   className="btn btn-secondary btn-sm"
                   disabled={points.length === 0}
                   onClick={() => {
-                    editPoly.current?.getPath().clear();
+                    replacePath([], true);
                     setDrawing(true);
                   }}
                 >
@@ -557,14 +717,24 @@ export function ZonesPage() {
                   disabled={Boolean(shapeError || formError) || saving}
                   onClick={() => setConfirmOpen(true)}
                 >
-                  {saving ? 'Saving…' : 'Save'}
+                  {saving ? 'Saving…' : editingId ? 'Save shape' : 'Save zone'}
                 </button>
                 <button type="button" className="btn btn-secondary" onClick={cancelEdit}>
                   Cancel
                 </button>
               </div>
+              {editingId ? (
+                <button
+                  type="button"
+                  className="link text-sm font-medium text-red-600"
+                  disabled={saving}
+                  onClick={() => setDeleteOpen(true)}
+                >
+                  Delete zone
+                </button>
+              ) : null}
             </section>
-          ) : (
+          ) : creating ? null : (
             <section className="surface p-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-[15px] font-semibold text-[var(--prila-ink)]">Zones in {city?.name ?? '…'}</h2>
@@ -572,35 +742,37 @@ export function ZonesPage() {
                   type="button"
                   className="btn btn-primary btn-sm"
                   disabled={!mapsReady || !activeCityId}
-                  onClick={() => startEdit(null)}
+                  onClick={() => setCreating(true)}
                 >
                   + New zone
                 </button>
               </div>
+              {coverageHint ? <p className="mt-3 rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-900">{coverageHint}</p> : null}
               {zonesQ.loading ? <p className="mt-3 text-sm text-slate-500">Loading…</p> : null}
               {!zonesQ.loading && zones.length === 0 ? (
-                <p className="mt-3 text-sm text-slate-500">No zones yet. Click “New zone” and click on the map to draw.</p>
+                <p className="mt-3 text-sm text-slate-500">No zones yet. Click “New zone”: a quick radius takes one click.</p>
               ) : null}
               <ul className="mt-3 space-y-2">
                 {zones.map((z) => (
-                  <li key={z.id}>
+                  <li key={z.id} className="rounded-xl border border-[var(--prila-border)] p-3">
+                    <div className="flex items-center gap-2">
+                      <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: zoneColor(z) }} />
+                      <span className="font-medium">{z.name}</span>
+                      <span className="ml-auto text-xs text-slate-400">v{z.version}</span>
+                    </div>
+                    <div className="mt-0.5 text-xs text-slate-500">
+                      {z.type}
+                      {z.district ? ` · ${z.district}` : ''} · {z.services.length ? z.services.join(', ') : 'all services'}
+                      {z.areaKm2 != null ? ` · ${z.areaKm2} km²` : ''}
+                      {z.enabled ? '' : ' · disabled'}
+                    </div>
                     <button
                       type="button"
-                      className="btn btn-secondary w-full"
+                      className="btn btn-secondary btn-sm mt-2"
                       disabled={!mapsReady}
                       onClick={() => startEdit(z)}
                     >
-                      <div className="flex items-center gap-2">
-                        <span className="h-3 w-3 rounded-full" style={{ background: zoneColor(z) }} />
-                        <span className="font-medium">{z.name}</span>
-                        <span className="ml-auto text-xs text-slate-400">v{z.version}</span>
-                      </div>
-                      <div className="mt-0.5 text-xs text-slate-500">
-                        {z.type}
-                        {z.district ? ` · ${z.district}` : ''} · {z.services.length ? z.services.join(', ') : 'all services'}
-                        {z.areaKm2 != null ? ` · ${z.areaKm2} km²` : ''}
-                        {z.enabled ? '' : ' · disabled'}
-                      </div>
+                      Edit zone
                     </button>
                   </li>
                 ))}
@@ -610,18 +782,14 @@ export function ZonesPage() {
 
           <section className="surface space-y-2 p-4">
             <h2 className="text-[15px] font-semibold text-[var(--prila-ink)]">Test a point</h2>
-            <div className="flex gap-2">
-              <input
-                className="field min-w-0 flex-1"
-                placeholder="17.9950, 79.5560"
-                value={testText}
-                onChange={(e) => setTestText(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && testFromText()}
-              />
-              <button type="button" className="btn btn-primary" onClick={testFromText}>
-                Test
-              </button>
-            </div>
+            <PlaceSearchInput
+              placeholder="Search an address, or paste lat, lng"
+              onPick={(p) => {
+                map.current?.setCenter({ lat: p.lat, lng: p.lng });
+                void runTest({ lat: p.lat, lng: p.lng });
+              }}
+            />
+            {testText ? <p className="text-xs text-slate-500">Testing {testText}</p> : null}
             <div className="grid grid-cols-2 gap-2">
               <select
                 className="field"
@@ -651,7 +819,7 @@ export function ZonesPage() {
               disabled={!mapsReady}
               onClick={() => setPickingPoint((p) => !p)}
             >
-              {pickingPoint ? 'Click on the map… (cancel)' : 'Pick a point on the map'}
+              {pickingPoint ? 'Click on the map… (cancel)' : 'Pick on map'}
             </button>
             {testErr ? <p className="text-sm text-red-600">{testErr}</p> : null}
             {testResult ? (
@@ -704,6 +872,22 @@ export function ZonesPage() {
           </section>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={deleteOpen}
+        danger
+        title="Delete this zone?"
+        body={[
+          `Delete "${editingZone?.name ?? ''}" for good.`,
+          editingZone?.type === 'blocked'
+            ? 'Pickups inside this area will no longer be blocked.'
+            : 'Riders will no longer be able to book and pilots to go online inside this area, unless another service zone covers it.',
+          'This takes effect immediately and is recorded in the audit log. It cannot be undone.',
+        ].join('\n')}
+        confirmLabel="Delete zone"
+        onConfirm={() => void remove()}
+        onCancel={() => setDeleteOpen(false)}
+      />
 
       <ConfirmDialog
         open={confirmOpen}

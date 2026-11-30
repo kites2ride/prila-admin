@@ -86,3 +86,32 @@ export function parseLatLng(text: string): LatLng | null {
   if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
   return { lat, lng };
 }
+
+/**
+ * A round-ish starter zone: `points` evenly spaced vertices on a circle of `radiusKm` around `center`.
+ * 16 points looks like a circle on the map and stays easy to edit by hand afterwards.
+ */
+export function circlePolygon(center: LatLng, radiusKm: number, points = 16): LatLng[] {
+  const kLat = 110.574;
+  const kLng = 111.32 * Math.cos((center.lat * Math.PI) / 180);
+  const out: LatLng[] = [];
+  for (let i = 0; i < points; i++) {
+    const a = (2 * Math.PI * i) / points;
+    out.push({
+      lat: +(center.lat + (radiusKm * Math.sin(a)) / kLat).toFixed(6),
+      lng: +(center.lng + (radiusKm * Math.cos(a)) / kLng).toFixed(6),
+    });
+  }
+  return out;
+}
+
+/** Lowercase url-safe id from a city name: "Huzurabad" -> "huzurabad", "Hanamkonda West" -> "hanamkonda-west". */
+export function slugify(name: string): string {
+  return name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}

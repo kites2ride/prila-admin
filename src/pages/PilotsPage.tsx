@@ -11,6 +11,8 @@ type PilotRow = {
   id: string;
   phone: string;
   name?: string;
+  gender?: 'female' | 'male' | 'other' | null;
+  shakti?: boolean;
   vehicleType?: string;
   vehicleNumber?: string;
   kycStatus?: string;
@@ -39,6 +41,7 @@ type Wallet = {
 export function PilotsPage() {
   const [page, setPage] = useStickyState('pilots_page', 1);
   const [status, setStatus] = useStickyState('pilots_status', '');
+  const [shaktiOnly, setShaktiOnly] = useStickyState('pilots_shakti', false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [suspendOpen, setSuspendOpen] = useState(false);
   const [unsuspendOpen, setUnsuspendOpen] = useState(false);
@@ -49,9 +52,21 @@ export function PilotsPage() {
 
   const qs = new URLSearchParams({ page: String(page), limit: String(limit) });
   if (status) qs.set('status', status);
+  if (shaktiOnly) qs.set('shakti', '1');
   const { data, error, loading, reload } = useAdminQuery<PilotList>(`/admin/pilots?${qs}`);
   const walletQ = useAdminQuery<Wallet>(selectedId ? `/admin/pilots/${selectedId}/wallet` : null);
   const selected = data?.items.find((p) => p.id === selectedId) ?? null;
+
+  async function setGender(gender: 'female' | 'male' | 'other') {
+    if (!selectedId) return;
+    setBusy(true);
+    try {
+      await adminFetch(`/admin/pilots/${selectedId}/gender`, { method: 'PATCH', body: JSON.stringify({ gender }) });
+      reload();
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function suspend() {
     if (!selectedId) return;
@@ -111,6 +126,18 @@ export function PilotsPage() {
         loading={loading}
         error={error}
         filters={
+          <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={shaktiOnly}
+              onChange={(e) => {
+                setShaktiOnly(e.target.checked);
+                setPage(1);
+              }}
+            />
+            Shakti pilots only
+          </label>
           <select
             className="field"
             value={status}
@@ -126,6 +153,7 @@ export function PilotsPage() {
               </option>
             ))}
           </select>
+          </div>
         }
       >
         <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
@@ -163,6 +191,7 @@ export function PilotsPage() {
                             <span className="capitalize">{row.vehicleType ?? '—'}</span>
                             <StatusBadge status={row.kycStatus ? `KYC ${row.kycStatus}` : null} />
                             {row.online ? <span className="badge badge-success">Online</span> : null}
+                            {row.shakti ? <span className="badge badge-success">Shakti</span> : null}
                           </div>
                         </div>
                       </div>
@@ -188,6 +217,21 @@ export function PilotsPage() {
                 <div>
                   <div className="text-lg font-semibold">{selected.name || selected.phone}</div>
                   <div className="text-xs break-all text-slate-500">{selected.id}</div>
+                  <div className="mt-2 flex items-center gap-2 text-sm">
+                    <label htmlFor="pilot-gender" className="text-slate-500">Gender (admin-verified)</label>
+                    <select
+                      id="pilot-gender"
+                      className="field"
+                      disabled={busy}
+                      value={selected.gender ?? ''}
+                      onChange={(e) => e.target.value && void setGender(e.target.value as 'female' | 'male' | 'other')}
+                    >
+                      <option value="">Not verified</option>
+                      <option value="female">Female</option>
+                      <option value="male">Male</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </div>
                   {selected.suspendReason ? (
                     <div className="mt-1 text-sm text-red-600">Suspended: {selected.suspendReason}</div>
                   ) : null}

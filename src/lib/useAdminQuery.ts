@@ -8,7 +8,11 @@ type State<T> = {
   reload: () => void;
 };
 
-export function useAdminQuery<T>(path: string | null): State<T> {
+/**
+ * `resetOnPathChange`: forget the previous path's data immediately. Use it where showing the old answer for a
+ * moment is dangerous (e.g. a form that could be saved against the wrong city).
+ */
+export function useAdminQuery<T>(path: string | null, opts?: { resetOnPathChange?: boolean }): State<T> {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(Boolean(path));
@@ -22,6 +26,7 @@ export function useAdminQuery<T>(path: string | null): State<T> {
     const ac = new AbortController();
     setLoading(true);
     setError(null);
+    if (opts?.resetOnPathChange) setData(null);
     adminFetch<T>(path, { signal: ac.signal })
       .then((d) => {
         if (!ac.signal.aborted) setData(d);
