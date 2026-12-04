@@ -9,7 +9,7 @@ import { SaveButton } from '../components/SaveButton';
 /* ───────────── types ───────────── */
 
 type AppKey = 'customer' | 'pilot';
-type KycDoc = { id: string; label: string; required: boolean };
+type KycDoc = { id: string; label: string; required: boolean; sides?: number };
 
 /** What the backend stores (subset used by this editor). */
 type ConfigValue = {
@@ -28,6 +28,9 @@ type Meta = {
   flags: { key: string; label: string; description: string; default: boolean; risk?: 'money' | 'matching' }[];
   languages: { code: string; label: string }[];
   serviceTypes: string[];
+  /** Physical pilot vehicles (no parcel) and the document catalog the backend accepts. */
+  pilotVehicleTypes: string[];
+  kycDocCatalog: { id: string; label: string; sides: number }[];
   limits: {
     tilesOrder: { min: number; max: number };
     languages: { min: number; max: number };
@@ -73,7 +76,7 @@ function fromServer(meta: Meta, v: ConfigValue): Form {
     intervalSec: String(v.locationUpdateIntervalSec ?? ''),
     distanceM: String(v.locationDistanceFilterM ?? ''),
     kyc: Object.fromEntries(
-      meta.serviceTypes.map((t) => [t, (v.kycDocumentsByVehicle?.[t] ?? []).map((d) => ({ ...d }))]),
+      meta.pilotVehicleTypes.map((t) => [t, (v.kycDocumentsByVehicle?.[t] ?? []).map((d) => ({ ...d }))]),
     ),
   };
 }
@@ -513,9 +516,9 @@ function AppConfigEditor({ app, onDirty }: { app: AppKey; onDirty: (d: boolean) 
 
           <Card
             title="KYC documents by vehicle"
-            subtitle="Documents a pilot must upload during onboarding. Changing an id affects documents already uploaded under it."
+            subtitle="Exactly what the pilot app asks for, per physical vehicle. Parcel deliveries are done by bike pilots. Bank / UPI is set up in the pilot's Payout screen, not here."
           >
-            {meta.serviceTypes.map((v) => {
+            {meta.pilotVehicleTypes.map((v) => {
               const docs = form.kyc[v] ?? [];
               const rowErr = shown?.kyc[v] ?? {};
               return (
@@ -538,14 +541,24 @@ function AppConfigEditor({ app, onDirty }: { app: AppKey; onDirty: (d: boolean) 
                       return (
                         <div key={i} className="grid grid-cols-[110px_1fr_auto_auto] items-start gap-2">
                           <div>
-                            <input
+                            <select
                               aria-label={`${v} document ${i + 1} id`}
                               className={inputCls(!!re?.id)}
                               value={d.id}
-                              maxLength={30}
-                              placeholder="id"
-                              onChange={(e) => patchDoc(v, i, { id: e.target.value.toLowerCase() })}
-                            />
+                              onChange={(e) => {
+                                const c = meta.kycDocCatalog.find((x) => x.id === e.target.value);
+                                patchDoc(v, i, { id: e.target.value, sides: c?.sides, ...(d.label ? {} : { label: c?.label ?? '' }) });
+                              }}
+                            >
+                              <option value="">Choose…</option>
+                              {d.id && !meta.kycDocCatalog.some((x) => x.id === d.id) ? <option value={d.id}>{d.id} (unknown)</option> : null}
+                              {meta.kycDocCatalog.map((x) => (
+                                <option key={x.id} value={x.id}>
+                                  {x.id}
+                                </option>
+                              ))}
+                            </select>
+                            {d.sides ? <p className="mt-0.5 text-[11px] text-slate-500">{d.sides === 2 ? 'Front + back' : '1 photo'}</p> : null}
                             {re?.id ? <p className="mt-0.5 text-[11px] text-red-600">{re.id}</p> : null}
                           </div>
                           <div>

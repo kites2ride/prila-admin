@@ -137,9 +137,64 @@ export function StudentIdsView() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [bulkAsk, setBulkAsk] = useState<'selected' | 'all' | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [loadedAt, setLoadedAt] = useState(() => new Date().toISOString());
 
   const items = list.data?.items ?? [];
   const row = items.find((r) => r.riderId === selectedId) ?? null;
+  const isPending = tab === 'pending';
+  const total = list.data?.total ?? 0;
+  const allChecked = items.length > 0 && items.every((r) => checked.has(r.riderId));
+
+  // The list's load time is the `before` cut-off for "Approve all": later uploads are never swept in.
+  useEffect(() => {
+    if (list.data) setLoadedAt(new Date().toISOString());
+    // Drop ticks for riders that left the list (approved/rejected elsewhere).
+    setChecked((c) => {
+      const keep = new Set([...c].filter((id) => (list.data?.items ?? []).some((r) => r.riderId === id)));
+      return keep.size === c.size ? c : keep;
+    });
+  }, [list.data]);
+
+  function toggleAll() {
+    setChecked(allChecked ? new Set() : new Set(items.map((r) => r.riderId)));
+  }
+  function toggleOne(id: string) {
+    setChecked((c) => {
+      const n = new Set(c);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  }
+
+  async function bulkApprove() {
+    const mode = bulkAsk;
+    if (!mode || bulkBusy) return;
+    setBulkBusy(true);
+    setErr(null);
+    try {
+      const out = await adminFetch<{ approvedCount: number; skippedCount: number }>('/admin/kyc/students/bulk-approve', {
+        method: 'POST',
+        body: JSON.stringify(
+          mode === 'selected' ? { mode: 'selected', ids: [...checked] } : { mode: 'all_pending', before: loadedAt },
+        ),
+      });
+      setBulkAsk(null);
+      setChecked(new Set());
+      done(
+        `Approved ${out.approvedCount} student ID${out.approvedCount === 1 ? '' : 's'}` +
+          (out.skippedCount ? ` (${out.skippedCount} already reviewed)` : ''),
+      );
+    } catch (e) {
+      setBulkAsk(null);
+      setErr(e instanceof Error ? e.message : 'Could not approve students');
+    } finally {
+      setBulkBusy(false);
+    }
+  }
 
   // Signed photo links last 5 minutes: refresh while the drawer is open, and keep the pending list live.
   useEffect(() => {
@@ -207,6 +262,7 @@ export function StudentIdsView() {
             onClick={() => {
               setTab(t);
               setSelectedId(null);
+              setChecked(new Set());
             }}
             className={`rounded-lg px-3 py-1.5 capitalize ${tab === t ? 'bg-violet-50 font-semibold text-[var(--prila-purple)]' : 'text-slate-600'}`}
           >
@@ -215,14 +271,42 @@ export function StudentIdsView() {
         ))}
       </div>
 
+      {isPending && total > 0 ? (
+        <div className="surface flex flex-wrap items-center gap-2 p-3">
+          <button type="button" className="btn btn-secondary btn-sm" disabled={bulkBusy} onClick={toggleAll}>
+            {allChecked ? 'Deselect all' : 'Select all'}
+          </button>
+          {checked.size > 0 ? (
+            <>
+              <button type="button" className="btn btn-success btn-sm" disabled={bulkBusy} onClick={() => setBulkAsk('selected')}>
+                Approve selected ({checked.size})
+              </button>
+              <button type="button" className="text-sm text-[var(--prila-muted)] underline" disabled={bulkBusy} onClick={() => setChecked(new Set())}>
+                Clear
+              </button>
+            </>
+          ) : null}
+          <span className="mx-2 hidden h-6 w-px bg-[var(--prila-border)] sm:inline-block" aria-hidden="true" />
+          <button type="button" className="btn btn-success btn-sm ml-auto" disabled={bulkBusy} onClick={() => setBulkAsk('all')}>
+            Approve all ({total})
+          </button>
+        </div>
+      ) : null}
+
       {msg ? <p className="rounded-xl bg-green-50 px-4 py-2 text-sm text-green-800">{msg}</p> : null}
       {list.error ? <p className="text-sm text-red-600">{list.error}</p> : null}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_minmax(0,560px)]">
         <div className="surface overflow-x-auto p-0">
-          <table className="w-full min-w-[640px] text-left text-sm">
+          <table className="w-full min-w-[760px] text-left text-sm">
             <thead className="border-b border-[var(--prila-border)] text-xs uppercase text-[var(--prila-muted)]">
               <tr>
+                {isPending ? (
+                  <th className="w-10 px-4 py-3">
+                    <span className="sr-only">Select</span>
+                  </th>
+                ) : null}
+                <th className="px-4 py-3 font-medium">ID</th>
                 <th className="px-4 py-3 font-medium">Rider</th>
                 <th className="px-4 py-3 font-medium">Phone</th>
                 <th className="px-4 py-3 font-medium">Age</th>
@@ -234,7 +318,7 @@ export function StudentIdsView() {
             <tbody>
               {!list.loading && items.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-[var(--prila-muted)]">
+                  <td colSpan={isPending ? 8 : 7} className="px-4 py-8 text-center text-[var(--prila-muted)]">
                     {tab === 'pending' ? 'Nothing waiting. New submissions appear here automatically.' : 'Nobody here yet.'}
                   </td>
                 </tr>
@@ -249,6 +333,29 @@ export function StudentIdsView() {
                     selectedId === r.riderId ? 'bg-violet-50/60' : ''
                   }`}
                 >
+                  {isPending ? (
+                    <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4"
+                        aria-label={`Select ${r.fullName ?? r.phone}`}
+                        checked={checked.has(r.riderId)}
+                        disabled={bulkBusy}
+                        onChange={() => toggleOne(r.riderId)}
+                      />
+                    </td>
+                  ) : null}
+                  <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      className="flex h-10 w-14 cursor-zoom-in items-center justify-center overflow-hidden rounded-md border border-[var(--prila-border)] bg-slate-100"
+                      disabled={!r.studentIdFrontUrl}
+                      aria-label={`Zoom ID card of ${r.fullName ?? r.phone}`}
+                      onClick={() => r.studentIdFrontUrl && setZoom({ src: r.studentIdFrontUrl, label: `ID card — ${r.fullName ?? r.phone}` })}
+                    >
+                      {r.studentIdFrontUrl ? <img src={r.studentIdFrontUrl} alt="" loading="lazy" className="h-full w-full object-cover" /> : null}
+                    </button>
+                  </td>
                   <td className="px-4 py-3 font-semibold">{r.fullName ?? 'No name'}</td>
                   <td className="px-4 py-3">{r.phone}</td>
                   <td className="px-4 py-3">{r.age ?? '—'}</td>
@@ -365,6 +472,19 @@ export function StudentIdsView() {
       </div>
 
       {zoom ? <Lightbox src={zoom.src} label={zoom.label} onClose={() => setZoom(null)} /> : null}
+
+      <ConfirmDialog
+        open={bulkAsk !== null}
+        title={bulkAsk === 'all' ? `Approve all ${total}?` : `Approve ${checked.size} selected?`}
+        body={
+          bulkAsk === 'all'
+            ? `Approve ALL ${total} pending student IDs across all pages? Riders will be notified immediately.`
+            : `Approve ${checked.size} selected student IDs? Riders will be notified immediately.`
+        }
+        confirmLabel={bulkBusy ? 'Approving…' : 'Approve'}
+        onCancel={() => !bulkBusy && setBulkAsk(null)}
+        onConfirm={() => void bulkApprove()}
+      />
 
       <ConfirmDialog
         open={approveOpen}
