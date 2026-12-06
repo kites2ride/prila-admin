@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ListPage } from '../components/ListPage';
 import { Avatar, StatusBadge } from '../components/ui';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { adminFetch } from '../lib/adminFetch';
 import { useAdminQuery } from '../lib/useAdminQuery';
 
@@ -26,6 +27,8 @@ export function CustomersPage() {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [pinConfirm, setPinConfirm] = useState(false);
+  const [pinMsg, setPinMsg] = useState<string | null>(null);
   const limit = 20;
 
   const qs = new URLSearchParams({ page: String(page), limit: String(limit) });
@@ -47,6 +50,22 @@ export function CustomersPage() {
       reload();
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Could not update the date of birth');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resetRidePin() {
+    if (!selected) return;
+    setPinConfirm(false);
+    setBusy(true);
+    setErr(null);
+    setPinMsg(null);
+    try {
+      await adminFetch(`/admin/riders/${selected.id}/reset-ride-pin`, { method: 'POST' });
+      setPinMsg('Ride PIN reset. It applies from their next booking.');
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Could not reset the Ride PIN');
     } finally {
       setBusy(false);
     }
@@ -166,6 +185,20 @@ export function CustomersPage() {
                   {busy ? 'Saving…' : 'Save correction'}
                 </button>
               </div>
+              <div className="border-t border-[var(--prila-border)] pt-3">
+                <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setPinConfirm(true)}>
+                  Reset Ride PIN
+                </button>
+                {pinMsg ? <p className="mt-2 text-sm text-emerald-700" role="status">{pinMsg}</p> : null}
+              </div>
+              <ConfirmDialog
+                open={pinConfirm}
+                title="Reset this rider's Ride PIN?"
+                body="They get a new 4-digit PIN from their next booking. A ride already in progress keeps its code. Recorded in the audit log."
+                confirmLabel="Reset PIN"
+                onConfirm={() => void resetRidePin()}
+                onCancel={() => setPinConfirm(false)}
+              />
             </div>
           )}
         </div>

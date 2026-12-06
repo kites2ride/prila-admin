@@ -143,6 +143,12 @@ export function ServicesFaresPage() {
   const switching =
     faresQ.loading || !faresQ.data || faresQ.data.items.some((f) => f.cityId !== effectiveCity);
 
+  const missingRules = switching
+    ? []
+    : (servicesQ.data?.items ?? []).filter(
+        (s) => s.enabled && !faresQ.data?.items.some((f) => f.serviceType === s.type),
+      );
+
   async function toggleService(type: string, enabled: boolean) {
     await adminFetch(`/admin/services/${type}`, {
       method: 'PATCH',
@@ -229,6 +235,13 @@ export function ServicesFaresPage() {
       </div>
       <MsgToast msg={msg} />
       {err ? <div className="alert alert-danger">{err}</div> : null}
+      {missingRules.length ? (
+        <div className="alert alert-warn" role="status">
+          No fare rule yet for {missingRules.map((s) => s.name ?? s.type).join(', ')} in{' '}
+          {citiesQ.data?.items.find((c) => c.id === effectiveCity)?.name ?? 'this city'}. Riders there can't book
+          {missingRules.length > 1 ? ' these services' : ' it'} until you save one.
+        </div>
+      ) : null}
 
       <section className="surface p-4">
         <h2 className="text-[15px] font-semibold text-[var(--prila-ink)]">Services</h2>

@@ -129,6 +129,8 @@ export function StudentIdsView() {
   const [tab, setTab] = useState<Status>('pending');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const list = useAdminQuery<ListData>(`/admin/kyc/students?status=${tab}&limit=50`);
+  const offersCfg = useAdminQuery<{ value: { studentOffersEnabled?: boolean } }>('/admin/config/app_config_customer');
+  const offersPaused = offersCfg.data?.value.studentOffersEnabled === false;
   const [zoom, setZoom] = useState<{ src: string; label: string } | null>(null);
   const [approveOpen, setApproveOpen] = useState(false);
   const [rejecting, setRejecting] = useState(false);
@@ -252,6 +254,11 @@ export function StudentIdsView() {
 
   return (
     <div className="space-y-4">
+      {offersPaused ? (
+        <p className="rounded-lg border border-[var(--prila-border)] bg-slate-50 px-3 py-2 text-xs text-slate-600" role="status">
+          Student offers paused. Records stay viewable; turn them back on in App config → Customer.
+        </p>
+      ) : null}
       <div className="flex rounded-xl border border-[var(--prila-border)] bg-white p-1 text-sm w-fit" role="tablist" aria-label="Student ID status">
         {(['pending', 'approved', 'rejected'] as Status[]).map((t) => (
           <button

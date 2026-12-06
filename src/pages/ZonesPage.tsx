@@ -22,6 +22,8 @@ type Zone = {
   version: number;
   areaKm2: number | null;
   coordinates: number[][][];
+  /** Service zones of other cities that overlap this one. */
+  overlaps?: Array<{ cityId: string; cityName: string; zoneId: string; zoneName: string }>;
 };
 type Enforcement = { enforce: boolean; serviceZonesExist: boolean; active: boolean };
 type ZonesPayload = { items: Zone[]; enforcement: Enforcement };
@@ -56,10 +58,23 @@ function zoneColor(z: Pick<Zone, 'type' | 'enabled'>) {
 const QUICK_RADII = [2, 5, 10];
 
 /** The map + zones for ONE city. The city is chosen in the Service areas header; this never has its own picker. */
-export function ZonesPage({ cities, cityId }: { cities: City[]; cityId: string }) {
+export function ZonesPage({
+  cities,
+  cityId,
+  onChanged,
+  onCityDeleted,
+}: {
+  cities: City[];
+  cityId: string;
+  onChanged?: () => void;
+  onCityDeleted?: (cityName: string) => void;
+}) {
   const activeCityId = cityId;
   const city = cities.find((c) => c.id === activeCityId);
   const zonesQ = useAdminQuery<ZonesPayload>(activeCityId ? `/admin/zones?cityId=${activeCityId}` : null);
+  const faresQ = useAdminQuery<{ items: Array<{ cityId: string; serviceType: string }> }>(
+    activeCityId ? `/admin/fares?cityId=${activeCityId}` : null,
+  );
   const [showDemand, setShowDemand] = useState(false);
   const demandQ = useAdminQuery<Demand>(showDemand ? '/admin/zones/demand-outside?days=7&limit=100' : null);
 
@@ -77,6 +92,7 @@ export function ZonesPage({ cities, cityId }: { cities: City[]; cityId: string }
   const [vertexTick, setVertexTick] = useState(0);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [alsoDeleteCity, setAlsoDeleteCity] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -410,6 +426,7 @@ export function ZonesPage({ cities, cityId }: { cities: City[]; cityId: string }
   const shapeError = editingId !== undefined ? validateZone(points) : null;
   const area = areaKm2(points);
   const editingZone = zones.find((z) => z.id === editingId);
+  const isLastZone = zones.length === 1 && editingZone?.id === zones[0]?.id;
   const formError = !form.name.trim() ? 'Give the zone a name.' : null;
 
   async function save() {
@@ -435,6 +452,7 @@ export function ZonesPage({ cities, cityId }: { cities: City[]; cityId: string }
       setMsg(`Zone "${body.name}" saved.`);
       cancelEdit();
       zonesQ.reload();
+      onChanged?.();
     } catch (e) {
       setErr(
         e instanceof AdminApiError && e.code === 'VERSION_CONFLICT'
@@ -454,10 +472,18 @@ export function ZonesPage({ cities, cityId }: { cities: City[]; cityId: string }
     setSaving(true);
     setErr(null);
     try {
+      if (isLastZone && alsoDeleteCity && city) {
+        // The city delete removes its zones too, and refuses (409) if the city has rides or pilots, so the zone stays.
+        await adminFetch(`/admin/cities/${city.id}`, { method: 'DELETE' });
+        cancelEdit();
+        onCityDeleted?.(city.name);
+        return;
+      }
       await adminFetch(`/admin/zones/${editingId}?expectedVersion=${editingZone.version}`, { method: 'DELETE' });
       setMsg(`Zone "${editingZone.name}" deleted.`);
       cancelEdit();
       zonesQ.reload();
+      onChanged?.();
     } catch (e) {
       setErr(
         e instanceof AdminApiError && e.code === 'VERSION_CONFLICT'
@@ -512,6 +538,20 @@ export function ZonesPage({ cities, cityId }: { cities: City[]; cityId: string }
         </div>
       ) : null}
       <MsgToast msg={msg} />
+      {zones.some((z) => z.overlaps?.length) ? (
+        <div className="alert alert-warn" role="alert">
+          <strong>Zones overlap another city.</strong> Rider pickups in the overlap may be treated as the other city (its fares, Shakthi setting and pilots).
+          <ul className="mt-1 list-disc pl-5">
+            {zones.flatMap((z) =>
+              (z.overlaps ?? []).map((o) => (
+                <li key={`${z.id}-${o.zoneId}`}>
+                  “{z.name}” overlaps “{o.zoneName}” in {o.cityName}
+                </li>
+              )),
+            )}
+          </ul>
+        </div>
+      ) : null}
       {err ? <div className="alert alert-danger">{err}</div> : null}
       {zonesQ.error ? <div className="alert alert-danger">{zonesQ.error}</div> : null}
 
@@ -661,6 +701,15 @@ export function ZonesPage({ cities, cityId }: { cities: City[]; cityId: string }
                     </label>
                   ))}
                 </div>
+                {form.type === 'service' && faresQ.data
+                  ? (form.services.length ? form.services : SERVICES)
+                      .filter((sv) => !faresQ.data!.items.some((f) => f.cityId === activeCityId && f.serviceType === sv))
+                      .map((sv) => (
+                        <p key={sv} className="mt-1 text-xs text-amber-700">
+                          Missing fare rule for {sv.charAt(0).toUpperCase() + sv.slice(1)} — add it under Services &amp; fares.
+                        </p>
+                      ))
+                  : null}
               </div>
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} />
@@ -728,7 +777,7 @@ export function ZonesPage({ cities, cityId }: { cities: City[]; cityId: string }
                   type="button"
                   className="link text-sm font-medium text-red-600"
                   disabled={saving}
-                  onClick={() => setDeleteOpen(true)}
+                  onClick={() => { setAlsoDeleteCity(false); setDeleteOpen(true); }}
                 >
                   Delete zone
                 </button>
@@ -884,10 +933,17 @@ export function ZonesPage({ cities, cityId }: { cities: City[]; cityId: string }
             : 'Riders will no longer be able to book and pilots to go online inside this area, unless another service zone covers it.',
           'This takes effect immediately and is recorded in the audit log. It cannot be undone.',
         ].join('\n')}
-        confirmLabel="Delete zone"
+        confirmLabel={isLastZone && alsoDeleteCity ? 'Delete zone and city' : 'Delete zone'}
         onConfirm={() => void remove()}
         onCancel={() => setDeleteOpen(false)}
-      />
+      >
+        {isLastZone && city ? (
+          <label className="mt-3 flex items-start gap-2 text-sm text-slate-700">
+            <input type="checkbox" className="mt-0.5" checked={alsoDeleteCity} onChange={(e) => setAlsoDeleteCity(e.target.checked)} />
+            <span>Also delete city &ldquo;{city.name}&rdquo; (only possible if it has no rides or pilots)</span>
+          </label>
+        ) : null}
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={confirmOpen}

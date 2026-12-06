@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 
 type Props = {
   open: boolean;
@@ -11,6 +11,8 @@ type Props = {
   requireText?: string;
   /** Visual emphasis for destructive / user-blocking actions. */
   danger?: boolean;
+  /** Extra controls (e.g. a checkbox) shown under the body. */
+  children?: ReactNode;
 };
 
 export function ConfirmDialog({
@@ -22,6 +24,7 @@ export function ConfirmDialog({
   onCancel,
   requireText,
   danger,
+  children,
 }: Props) {
   const [typed, setTyped] = useState('');
   const inputId = useId();
@@ -59,6 +62,7 @@ export function ConfirmDialog({
         <p className="mt-2 max-h-[50vh] overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed text-slate-600">
           {body}
         </p>
+        {children}
         {requireText ? (
           <div className="mt-4">
             <label htmlFor={inputId} className="text-xs text-slate-600">

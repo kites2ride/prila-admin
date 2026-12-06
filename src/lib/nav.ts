@@ -60,7 +60,7 @@ export const NAV_GROUPS: { label: string; divider?: boolean; items: { id: RouteI
     ],
   },
   { label: 'Security', items: [{ id: 'audit', label: 'Audit log' }] },
-  // Always expanded, pinned last, set apart by a divider. Not collapsible by design.
+  // Pinned last, set apart by a divider.
   {
     label: 'Miscellaneous',
     divider: true,

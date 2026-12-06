@@ -295,12 +295,15 @@ function PilotKycView() {
               </header>
 
               {d.status === 'pending' ? (
-                <div className="rounded-xl border border-[var(--prila-border)] p-3">
+                <div className="rounded-xl border-2 border-violet-300 p-3">
                   <label htmlFor="kyc-gender" className="block text-sm font-semibold">
-                    Gender (verify from ID)
+                    Gender: verify against the Government ID and Live Selfie
                   </label>
+                  <p className="text-xs text-[var(--prila-muted)]">
+                    Pilot declared: <span className="font-semibold capitalize">{d.declaredGender ?? '—'}</span>
+                  </p>
                   <p className="mb-2 text-xs text-[var(--prila-muted)]">
-                    Only admins set this. Female pilots are the only ones offered Prila Shakti rides.
+                    Only admins set this. Female pilots are the only ones offered Prila Shakthi rides. Gender locks after approval; later changes need an admin and are audit-logged.
                   </p>
                   <select
                     id="kyc-gender"

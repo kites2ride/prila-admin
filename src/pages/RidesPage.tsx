@@ -16,6 +16,7 @@ type RideRow = {
   pickup?: { name?: string };
   drop?: { name?: string };
   createdAt?: string;
+  updatedAt?: string;
   timeline?: Array<{ at: string; from?: string; to: string; actor?: string }>;
   startOtp?: string;
   riderId?: string;
@@ -31,6 +32,25 @@ type RideRow = {
   } | null;
   pilotCancelCount?: number;
 };
+
+/** Statuses after which nothing more happens. Anything else is a live ride. */
+const TERMINAL = ['completed', 'paid', 'cancelled_by_rider', 'cancelled_by_pilot', 'cancelled_by_system', 'no_pilot_found'];
+/** A live ride with no update (status change or pilot GPS) for this long looks stuck. */
+const STUCK_AFTER_MS = 30 * 60_000;
+const CANCEL_REASONS = ['Ops cancel', 'Pilot unreachable', 'Rider unreachable', 'Stuck / inactive ride', 'Duplicate ride'];
+
+function isStuck(r: Pick<RideRow, 'status' | 'updatedAt'>): boolean {
+  if (TERMINAL.includes(r.status) || !r.updatedAt) return false;
+  return Date.now() - new Date(r.updatedAt).getTime() > STUCK_AFTER_MS;
+}
+
+function StuckBadge({ updatedAt }: { updatedAt?: string }) {
+  return (
+    <span className="badge badge-warn ml-2" title={updatedAt ? `No update since ${formatDateTime(updatedAt)}` : undefined}>
+      Stuck
+    </span>
+  );
+}
 
 const ISSUE_FILTER = '__payment_issue';
 const ISSUE_LABEL: Record<string, string> = {
@@ -51,6 +71,7 @@ export function RidesPage() {
   const [status, setStatus] = useStickyState('rides_status', '');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const [resolveErr, setResolveErr] = useState<string | null>(null);
@@ -96,21 +117,26 @@ export function RidesPage() {
 
   const detail = useAdminQuery<RideRow>(selectedId ? `/admin/rides/${selectedId}` : null);
 
+  function closeCancel() {
+    setCancelOpen(false);
+    setCancelReason('');
+  }
+
   async function confirmCancel() {
     if (!selectedId) return;
     setBusy(true);
     try {
       await adminFetch(`/admin/rides/${selectedId}/cancel`, {
         method: 'POST',
-        body: JSON.stringify({ reasonCode: 'admin_cancel', reasonText: 'Ops cancel' }),
+        body: JSON.stringify({ reasonCode: 'admin_cancel', reasonText: cancelReason.trim() || 'Ops cancel' }),
       });
-      setCancelOpen(false);
+      closeCancel();
       setActionErr(null);
       reload();
       detail.reload();
     } catch (e) {
       // 409 = the ride already moved on (the pilot finished it, the rider cancelled, another admin cancelled).
-      setCancelOpen(false);
+      closeCancel();
       setActionErr(
         e instanceof AdminApiError && e.status === 409
           ? 'This ride already changed (finished or cancelled by someone else). It was refreshed.'
@@ -209,6 +235,7 @@ export function RidesPage() {
                   </td>
                   <td className="px-4 py-3">
                     <StatusBadge status={row.status} />
+                    {isStuck(row) ? <StuckBadge updatedAt={row.updatedAt} /> : null}
                     {row.paymentIssue && !row.paymentIssue.resolvedAt ? (
                       <span className="badge badge-warn ml-2">
                         {ISSUE_LABEL[row.paymentIssue.code] ?? 'Cash not collected'}
@@ -249,6 +276,7 @@ export function RidesPage() {
                   <span className="text-slate-500">Status</span>
                   <div className="mt-0.5">
                     <StatusBadge status={detail.data.status} />
+                    {isStuck(detail.data) ? <StuckBadge updatedAt={detail.data.updatedAt} /> : null}
                   </div>
                 </div>
                 <div>
@@ -325,9 +353,7 @@ export function RidesPage() {
                     ))}
                   </ol>
                 </div>
-                {!['completed', 'paid', 'cancelled_by_rider', 'cancelled_by_pilot', 'cancelled_by_system', 'no_pilot_found'].includes(
-                  detail.data.status,
-                ) ? (
+                {!TERMINAL.includes(detail.data.status) ? (
                   <button
                     type="button"
                     className="btn btn-danger mt-4 w-full"
@@ -346,11 +372,33 @@ export function RidesPage() {
       <ConfirmDialog
         open={cancelOpen}
         title="Cancel this ride?"
-        body="This notifies rider and pilot and marks the ride cancelled by system/admin."
+        body="This ends the ride now, frees the pilot and tells the rider. No cancellation fee is charged. It cannot be undone."
         confirmLabel={busy ? 'Cancelling…' : 'Cancel ride'}
-        onCancel={() => setCancelOpen(false)}
+        danger
+        onCancel={closeCancel}
         onConfirm={() => void confirmCancel()}
-      />
+      >
+        <div className="mt-4">
+          <label htmlFor="cancel-reason" className="text-xs text-slate-600">
+            Reason (optional, saved in the ride's history)
+          </label>
+          <input
+            id="cancel-reason"
+            className="field mt-1 w-full"
+            list="cancel-reasons"
+            maxLength={120}
+            placeholder="Ops cancel"
+            autoComplete="off"
+            value={cancelReason}
+            onChange={(e) => setCancelReason(e.target.value)}
+          />
+          <datalist id="cancel-reasons">
+            {CANCEL_REASONS.map((r) => (
+              <option key={r} value={r} />
+            ))}
+          </datalist>
+        </div>
+      </ConfirmDialog>
     </>
   );
 }

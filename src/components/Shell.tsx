@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Minus, Plus } from 'lucide-react';
 import { navigate, type RouteId } from '../lib/pathRouter';
 import { ProfileMenu } from './ProfileMenu';
 import { useKycPending } from '../lib/kycAlerts';
@@ -12,8 +13,43 @@ type Props = {
   children: ReactNode;
 };
 
+const NAV_KEY = 'prila_admin_nav_groups_v2';
+const PINNED_GROUP = 'Operations';
+
+// Every group except the pinned one starts collapsed; saved state overrides.
+function loadCollapsed(): Record<string, boolean> {
+  const state: Record<string, boolean> = {};
+  for (const g of NAV_GROUPS) if (g.label !== PINNED_GROUP) state[g.label] = true;
+  try {
+    const raw = JSON.parse(localStorage.getItem(NAV_KEY) ?? '{}');
+    if (raw && typeof raw === 'object') {
+      for (const k of Object.keys(state)) if (typeof raw[k] === 'boolean') state[k] = raw[k];
+    }
+  } catch {
+    /* fall back to defaults */
+  }
+  return state;
+}
+
 export function Shell({ route, children }: Props) {
   const kycPending = useKycPending();
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(loadCollapsed);
+  const toggle = (label: string) => setCollapsed((c) => ({ ...c, [label]: !c[label] }));
+
+  // Keep the active route's group open (covers Ctrl K jumps and deep links).
+  useEffect(() => {
+    const group = NAV_GROUPS.find((g) => g.items.some((i) => i.id === route));
+    if (group) setCollapsed((c) => (c[group.label] ? { ...c, [group.label]: false } : c));
+  }, [route]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(NAV_KEY, JSON.stringify(collapsed));
+    } catch {
+      /* storage unavailable */
+    }
+  }, [collapsed]);
+
   return (
     <div className="min-h-screen bg-[var(--prila-bg)] lg:grid lg:grid-cols-[248px_1fr]">
       <a
@@ -53,9 +89,25 @@ export function Shell({ route, children }: Props) {
                 group.divider ? 'lg:mt-1 lg:border-t lg:border-[var(--prila-border-soft)] lg:pt-4' : ''
               }`}
             >
-              <div className="hidden px-3 pb-1 text-xs font-medium text-slate-400 lg:block">
-                {group.label}
-              </div>
+              {group.label === PINNED_GROUP ? (
+                <div className="hidden px-3 pb-1 text-xs font-medium text-slate-400 lg:block">
+                  {group.label}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  aria-expanded={!collapsed[group.label]}
+                  onClick={() => toggle(group.label)}
+                  className="hidden w-full items-center justify-between rounded-md px-3 pb-1 pt-0.5 text-xs font-medium text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--prila-purple)] lg:flex"
+                >
+                  {group.label}
+                  {collapsed[group.label] ? (
+                    <Plus size={14} strokeWidth={2} aria-hidden={true} />
+                  ) : (
+                    <Minus size={14} strokeWidth={2} aria-hidden={true} />
+                  )}
+                </button>
+              )}
               {group.items.map((item) => {
                 const active = route === item.id;
                 const Icon = iconFor(item.id);
@@ -66,6 +118,8 @@ export function Shell({ route, children }: Props) {
                     aria-current={active ? 'page' : undefined}
                     onClick={() => navigate(item.id)}
                     className={`block w-full rounded-md px-2.5 py-1.5 text-left text-[13px] whitespace-nowrap ${
+                      collapsed[group.label] ? 'lg:hidden' : ''
+                    } ${
                       active
                         ? 'bg-[var(--prila-purple-soft)] font-semibold text-[var(--prila-purple)]'
                         : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900'

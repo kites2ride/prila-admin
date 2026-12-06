@@ -5,6 +5,7 @@ import { adminFetch } from '../lib/adminFetch';
 import { useAdminQuery } from '../lib/useAdminQuery';
 import { useStickyState } from '../lib/useStickyState';
 import { formatDateTime } from '../lib/format';
+import { ShakthiAlerts } from './ShakthiAlerts';
 
 type Row = {
   id: string;
@@ -40,8 +41,8 @@ export function SosPage() {
 
   return (
     <ListPage
-      title="SOS alerts"
-      description="Live rider emergency alerts"
+      title="SOS & safety alerts"
+      description="Live rider emergency alerts and Prila Shakthi safety reviews"
       page={page}
       limit={limit}
       total={data?.total ?? 0}
@@ -66,6 +67,7 @@ export function SosPage() {
         </select>
       }
     >
+      <ShakthiAlerts />
       <div className="surface overflow-x-auto">
         <table className="min-w-full text-left text-sm">
           <thead className="bg-[var(--prila-bg)] text-xs text-[var(--prila-muted)]">

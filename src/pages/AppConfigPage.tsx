@@ -10,11 +10,21 @@ import { SaveButton } from '../components/SaveButton';
 
 type AppKey = 'customer' | 'pilot';
 type KycDoc = { id: string; label: string; required: boolean; sides?: number };
+type PerkSlide = { key: 'free_ride' | 'commute' | 'quick_verify'; title: string; subtitle: string; imageUrl?: string };
+const PERK_LABEL: Record<PerkSlide['key'], string> = {
+  free_ride: 'Slide 1 · Free ride',
+  commute: 'Slide 2 · Daily commute',
+  quick_verify: 'Slide 3 · Quick verify',
+};
 
 /** What the backend stores (subset used by this editor). */
 type ConfigValue = {
   age?: { minSignupAge?: number; studentMinAge?: number; studentMaxAge?: number };
   flags?: Record<string, boolean>;
+  studentOffersEnabled?: boolean;
+  studentPromptMaxAge?: number;
+  studentPerkSlides?: PerkSlide[];
+  differentRideOtpPerRide?: boolean;
   languages?: string[];
   home?: { tilesOrder?: string[]; recentPlacesEnabled?: boolean; promoSectionEnabled?: boolean };
   locationUpdateIntervalSec?: number;
@@ -35,6 +45,8 @@ type Meta = {
     tilesOrder: { min: number; max: number };
     languages: { min: number; max: number };
     age?: { min: number; max: number };
+    studentPromptMaxAge?: { min: number; max: number };
+    perkSlide?: { maxSlides: number; titleMax: number; subtitleMax: number; imageUrlMax: number };
     locationUpdateIntervalSec: { min: number; max: number };
     locationDistanceFilterM: { min: number; max: number };
     kyc: { maxDocsPerVehicle: number; idPattern: string; labelMax: number };
@@ -45,6 +57,10 @@ type Form = {
   minSignupAge: string;
   studentMinAge: string;
   studentMaxAge: string;
+  studentOffersEnabled: boolean;
+  studentPromptMaxAge: string;
+  perkSlides: PerkSlide[];
+  differentRideOtpPerRide: boolean;
   flags: Record<string, boolean>;
   languages: string[];
   tilesOrder: string[];
@@ -68,6 +84,10 @@ function fromServer(meta: Meta, v: ConfigValue): Form {
     minSignupAge: String(v.age?.minSignupAge ?? 17),
     studentMinAge: String(v.age?.studentMinAge ?? 17),
     studentMaxAge: String(v.age?.studentMaxAge ?? 21),
+    studentOffersEnabled: v.studentOffersEnabled ?? true,
+    studentPromptMaxAge: String(v.studentPromptMaxAge ?? 24),
+    perkSlides: (v.studentPerkSlides ?? []).map((x) => ({ ...x })),
+    differentRideOtpPerRide: v.differentRideOtpPerRide ?? false,
     flags,
     languages: v.languages ?? ['en'],
     tilesOrder: v.home?.tilesOrder ?? [],
@@ -90,6 +110,15 @@ function toServer(app: AppKey, f: Form): ConfigValue {
         studentMaxAge: Number(f.studentMaxAge),
       },
       flags: f.flags,
+      studentOffersEnabled: f.studentOffersEnabled,
+      studentPromptMaxAge: Number(f.studentPromptMaxAge),
+      studentPerkSlides: f.perkSlides.map((x) => ({
+        key: x.key,
+        title: x.title.trim(),
+        subtitle: x.subtitle.trim(),
+        ...(x.imageUrl?.trim() ? { imageUrl: x.imageUrl.trim() } : {}),
+      })),
+      differentRideOtpPerRide: f.differentRideOtpPerRide,
       languages: f.languages,
       home: {
         tilesOrder: f.tilesOrder,
@@ -113,6 +142,8 @@ type Errors = {
   interval?: string;
   distance?: string;
   age?: string;
+  promptAge?: string;
+  perk?: Record<number, { title?: string; subtitle?: string; imageUrl?: string }>;
   kyc: Record<string, Record<number, { id?: string; label?: string }> & { _?: string }>;
 };
 
@@ -130,6 +161,28 @@ function validate(app: AppKey, f: Form, m: Meta): Errors {
       e.age = `Whole numbers from ${lim.min} to ${lim.max}`;
     } else if (ages[1]! > ages[2]!) {
       e.age = 'Student min age must not exceed student max age';
+    }
+    const pl = m.limits.studentPromptMaxAge ?? { min: 15, max: 35 };
+    const pa = Number(f.studentPromptMaxAge);
+    if (f.studentOffersEnabled && (f.studentPromptMaxAge.trim() === '' || !Number.isInteger(pa) || pa < pl.min || pa > pl.max)) {
+      e.promptAge = `Whole number from ${pl.min} to ${pl.max}`;
+    }
+    const pk = m.limits.perkSlide ?? { maxSlides: 4, titleMax: 60, subtitleMax: 140, imageUrlMax: 500 };
+    if (f.studentOffersEnabled) {
+      f.perkSlides.forEach((x, i) => {
+        const se: { title?: string; subtitle?: string; imageUrl?: string } = {};
+        if (!x.title.trim()) se.title = 'Required';
+        else if (x.title.trim().length > pk.titleMax) se.title = `Max ${pk.titleMax} characters`;
+        if (!x.subtitle.trim()) se.subtitle = 'Required';
+        else if (x.subtitle.trim().length > pk.subtitleMax) se.subtitle = `Max ${pk.subtitleMax} characters`;
+        const u = x.imageUrl?.trim();
+        if (u) {
+          let ok = false;
+          try { ok = new URL(u).protocol === 'https:'; } catch { /* invalid */ }
+          if (!ok || u.length > pk.imageUrlMax) se.imageUrl = 'Must be a valid https:// image link';
+        }
+        if (Object.keys(se).length) (e.perk ??= {})[i] = se;
+      });
     }
   } else {
     const iv = m.limits.locationUpdateIntervalSec;
@@ -163,7 +216,7 @@ function validate(app: AppKey, f: Form, m: Meta): Errors {
 }
 
 const hasErrors = (e: Errors) =>
-  Boolean(e.languages || e.tiles || e.interval || e.distance || e.age || Object.keys(e.kyc).length);
+  Boolean(e.languages || e.tiles || e.interval || e.distance || e.age || e.promptAge || e.perk || Object.keys(e.kyc).length);
 
 /* ───────────── diff ───────────── */
 
@@ -179,6 +232,10 @@ function flat(app: AppKey, f: Form, m: Meta): Record<string, string> {
     o['Promo section'] = f.promoSectionEnabled ? 'ON' : 'off';
     o['Min signup age'] = f.minSignupAge;
     o['Student age range'] = `${f.studentMinAge}–${f.studentMaxAge}`;
+    o['Student offers'] = f.studentOffersEnabled ? 'ON' : 'off';
+    o['Student prompt max age'] = f.studentPromptMaxAge;
+    o['Student perk slides'] = f.perkSlides.map((x) => `${x.title}${x.imageUrl ? ' [custom image]' : ''}`).join(' | ');
+    o['Different ride OTP per ride'] = f.differentRideOtpPerRide ? 'ON' : 'off';
   } else {
     o['Location interval'] = `${f.intervalSec}s`;
     o['Location distance filter'] = `${f.distanceM}m`;
@@ -353,11 +410,6 @@ function AppConfigEditor({ app, onDirty }: { app: AppKey; onDirty: (d: boolean) 
                 <div className="min-w-0">
                   <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-800">
                     {m?.label ?? k}
-                    {m?.risk ? (
-                      <span className="badge badge-warn">
-                        {RISK_LABEL[m.risk]}
-                      </span>
-                    ) : null}
                     {!m ? (
                       <span className="badge">
                         Not in catalog
@@ -368,11 +420,18 @@ function AppConfigEditor({ app, onDirty }: { app: AppKey; onDirty: (d: boolean) 
                     {m?.description ?? 'Stored flag with no description.'} <span className="text-slate-400">· {k}</span>
                   </p>
                 </div>
-                <Toggle
-                  checked={form.flags[k] === true}
-                  label={`${m?.label ?? k} flag`}
-                  onChange={(v) => patch({ flags: { ...form.flags, [k]: v } })}
-                />
+                <div className="flex shrink-0 items-center gap-3">
+                  {m?.risk ? (
+                    <span className="badge badge-warn">
+                      {RISK_LABEL[m.risk]}
+                    </span>
+                  ) : null}
+                  <Toggle
+                    checked={form.flags[k] === true}
+                    label={`${m?.label ?? k} flag`}
+                    onChange={(v) => patch({ flags: { ...form.flags, [k]: v } })}
+                  />
+                </div>
               </li>
             );
           })}
@@ -477,6 +536,82 @@ function AppConfigEditor({ app, onDirty }: { app: AppKey; onDirty: (d: boolean) 
               </Field>
             </div>
             {shown?.age ? <p className="mt-2 text-xs text-red-600" role="alert">{shown.age}</p> : null}
+          </div>
+          <div className="space-y-3 border-t border-slate-200 pt-4">
+            <p className="text-sm font-medium text-slate-800">Student offers</p>
+            <div className="flex items-center justify-between gap-4">
+              <p className="text-xs text-slate-500">
+                Controls student discounts and the College ID prompt in the customer app. Turning off preserves existing verified students.
+              </p>
+              <Toggle checked={form.studentOffersEnabled} label="Student offers" onChange={(v) => patch({ studentOffersEnabled: v })} />
+            </div>
+            <div className={form.studentOffersEnabled ? '' : 'opacity-50'}>
+              <Field
+                label="Student prompt max age (years)"
+                htmlFor={id('prompt-age')}
+                error={shown?.promptAge}
+                hint={`${meta.limits.studentPromptMaxAge?.min ?? 15}–${meta.limits.studentPromptMaxAge?.max ?? 35}`}
+              >
+                <input id={id('prompt-age')} inputMode="numeric" className={inputCls(!!shown?.promptAge)} value={form.studentPromptMaxAge}
+                  disabled={!form.studentOffersEnabled}
+                  onChange={(e) => patch({ studentPromptMaxAge: e.target.value.replace(/[^\d]/g, '') })} />
+              </Field>
+            </div>
+            <div className={`space-y-3 ${form.studentOffersEnabled ? '' : 'opacity-50'}`}>
+              <div>
+                <p className="text-sm font-medium text-slate-800">Student perks showcase</p>
+                <p className="text-xs text-slate-500">
+                  Shown to new riders after Basic Details. Leave the image empty to use the built-in card for that slide.
+                </p>
+              </div>
+              {form.perkSlides.map((sl, i) => {
+                const pe = shown?.perk?.[i];
+                const setSlide = (p: Partial<PerkSlide>) =>
+                  patch({ perkSlides: form.perkSlides.map((x, j) => (j === i ? { ...x, ...p } : x)) });
+                const off = !form.studentOffersEnabled;
+                return (
+                  <div key={sl.key} className="grid gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-[1fr_120px]">
+                    <div className="space-y-2">
+                      <p className="text-xs font-medium text-slate-600">{PERK_LABEL[sl.key] ?? sl.key}</p>
+                      <Field label="Title" htmlFor={id(`perk-t-${i}`)} error={pe?.title}>
+                        <input id={id(`perk-t-${i}`)} className={inputCls(!!pe?.title)} value={sl.title} disabled={off}
+                          maxLength={meta.limits.perkSlide?.titleMax ?? 60} onChange={(e) => setSlide({ title: e.target.value })} />
+                      </Field>
+                      <Field label="Subtitle" htmlFor={id(`perk-s-${i}`)} error={pe?.subtitle}>
+                        <textarea id={id(`perk-s-${i}`)} rows={2} className={inputCls(!!pe?.subtitle)} value={sl.subtitle} disabled={off}
+                          maxLength={meta.limits.perkSlide?.subtitleMax ?? 140} onChange={(e) => setSlide({ subtitle: e.target.value })} />
+                      </Field>
+                      <Field label="Custom banner image URL (optional)" htmlFor={id(`perk-i-${i}`)} error={pe?.imageUrl} hint="https:// only, 4:3 works best">
+                        <div className="flex gap-2">
+                          <input id={id(`perk-i-${i}`)} className={inputCls(!!pe?.imageUrl)} value={sl.imageUrl ?? ''} disabled={off}
+                            placeholder="https://…" onChange={(e) => setSlide({ imageUrl: e.target.value })} />
+                          <button type="button" className="btn btn-secondary btn-sm shrink-0" disabled={off || !sl.imageUrl}
+                            onClick={() => setSlide({ imageUrl: undefined })}>
+                            Use default card
+                          </button>
+                        </div>
+                      </Field>
+                    </div>
+                    <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-center text-[11px] text-slate-500 sm:self-start">
+                      {sl.imageUrl && !pe?.imageUrl ? (
+                        <img src={sl.imageUrl} alt={`${sl.title} preview`} className="h-full w-full object-cover" loading="lazy" referrerPolicy="no-referrer" />
+                      ) : (
+                        'Default card'
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          <div className="flex items-center justify-between gap-4 border-t border-slate-200 pt-4">
+            <div>
+              <p className="text-sm font-medium text-slate-800">Different ride OTP per ride</p>
+              <p className="text-xs text-slate-500">
+                OFF: each rider keeps one fixed 4-digit ride PIN across trips. ON: generates a new random 4-digit OTP for every booking. Applies only after booking when starting a ride (not login OTP).
+              </p>
+            </div>
+            <Toggle checked={form.differentRideOtpPerRide} label="Different ride OTP per ride" onChange={(v) => patch({ differentRideOtpPerRide: v })} />
           </div>
         </Card>
       ) : (

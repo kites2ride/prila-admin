@@ -3,8 +3,9 @@ import { Check, ChevronDown, Maximize2, Minimize2, Pencil, Plus } from 'lucide-r
 import { CenterPicker } from '../components/CenterPicker';
 import { PlaceSearchInput } from '../components/PlaceSearchInput';
 import { ShapeMap, type ShapeMode } from '../components/ShapeMap';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { MsgToast } from '../components/Toaster';
-import { adminFetch } from '../lib/adminFetch';
+import { AdminApiError, adminFetch } from '../lib/adminFetch';
 import { geocodeTown } from '../lib/placeSearch';
 import { areaKm2, circlePolygon, slugify, toGeoJson, validateZone, type LatLng } from '../lib/polygon';
 import { getServiceAreaTab, redirectLegacyRoute, setServiceAreaTab, type ServiceAreaTab } from '../lib/pathRouter';
@@ -25,6 +26,9 @@ export type City = {
   timezone?: string;
   center: { lng: number; lat: number };
   services: string[];
+  shakthiEnabled?: boolean;
+  /** Enabled service zones in this city (server-computed). */
+  activeZoneCount?: number;
   pricing: CityPricing;
   version?: number;
 };
@@ -37,14 +41,16 @@ const TABS: Array<{ id: ServiceAreaTab; label: string }> = [
 
 const LAST_CITY_KEY = 'prila_service_area_city';
 
-function Dot({ on }: { on: boolean }) {
-  return (
-    <span
-      className={`inline-block h-2 w-2 shrink-0 rounded-full ${on ? 'bg-emerald-500' : 'bg-slate-400'}`}
-      role="img"
-      aria-label={on ? 'Enabled' : 'Disabled'}
-    />
-  );
+/** Green: live with an active zone. Amber: live but no active zone. Grey: disabled. */
+function cityState(c: Pick<City, 'enabled' | 'activeZoneCount'>) {
+  if (!c.enabled) return { cls: 'bg-slate-400', label: 'Disabled' };
+  if ((c.activeZoneCount ?? 0) < 1) return { cls: 'bg-amber-500', label: 'No active zones' };
+  return { cls: 'bg-emerald-500', label: 'Enabled' };
+}
+
+function Dot({ city }: { city: Pick<City, 'enabled' | 'activeZoneCount'> }) {
+  const st = cityState(city);
+  return <span className={`inline-block h-2 w-2 shrink-0 rounded-full ${st.cls}`} role="img" aria-label={st.label} title={st.label} />;
 }
 
 /** Four flat pills instead of a comma-separated text box. */
@@ -96,7 +102,7 @@ function CityPicker({ cities, value, onChange }: { cities: City[]; value: string
         onClick={() => setOpen((o) => !o)}
       >
         <span className="flex items-center gap-2">
-          {cur ? <Dot on={cur.enabled} /> : null}
+          {cur ? <Dot city={cur} /> : null}
           <span className="font-medium">{cur?.name ?? 'No city yet'}</span>
         </span>
         <ChevronDown size={16} aria-hidden="true" />
@@ -115,9 +121,9 @@ function CityPicker({ cities, value, onChange }: { cities: City[]; value: string
                   setOpen(false);
                 }}
               >
-                <Dot on={c.enabled} />
+                <Dot city={c} />
                 {c.name}
-                {!c.enabled ? <span className="ml-auto text-xs text-slate-400">disabled</span> : null}
+                {cityState(c).label !== 'Enabled' ? <span className="ml-auto text-xs text-slate-400">{cityState(c).label.toLowerCase()}</span> : null}
               </button>
             </li>
           ))}
@@ -479,9 +485,13 @@ function AddCityModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
 
 /* ───────────────────────── City & Pricing tab ───────────────────────── */
 
-function CityEditor({ city, onSaved, onMsg }: { city: City; onSaved: () => void; onMsg: (m: string) => void }) {
+function CityEditor({ city, onSaved, onMsg, onDeleted }: { city: City; onSaved: () => void; onMsg: (m: string) => void; onDeleted: () => void }) {
+  const [confirmDel, setConfirmDel] = useState(false);
+  const [delErr, setDelErr] = useState<string | null>(null);
+  const [blocked, setBlocked] = useState(false); // 409: has rides or pilots
   const [name, setName] = useState(city.name);
   const [enabled, setEnabled] = useState(city.enabled);
+  const [shakthi, setShakthi] = useState(city.shakthiEnabled === true);
   const [services, setServices] = useState<string[]>(city.services);
   const [center, setCenter] = useState(city.center);
   const [slug, setSlug] = useState(city.slug);
@@ -492,6 +502,7 @@ function CityEditor({ city, onSaved, onMsg }: { city: City; onSaved: () => void;
   const dirty =
     name.trim() !== city.name ||
     enabled !== city.enabled ||
+    shakthi !== (city.shakthiEnabled === true) ||
     slug !== city.slug ||
     services.slice().sort().join() !== city.services.slice().sort().join() ||
     center.lat !== city.center.lat ||
@@ -510,6 +521,7 @@ function CityEditor({ city, onSaved, onMsg }: { city: City; onSaved: () => void;
           timezone: city.timezone ?? 'Asia/Kolkata',
           center,
           services,
+          shakthiEnabled: shakthi,
           ...(city.version != null ? { expectedVersion: city.version } : {}),
         }),
       });
@@ -517,6 +529,45 @@ function CityEditor({ city, onSaved, onMsg }: { city: City; onSaved: () => void;
       onSaved();
     } catch (ex) {
       setErr(ex instanceof Error ? ex.message : 'Could not save');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteCity() {
+    setConfirmDel(false);
+    setBusy(true);
+    setDelErr(null);
+    setBlocked(false);
+    try {
+      await adminFetch(`/admin/cities/${city.id}`, { method: 'DELETE' });
+      onMsg(`${city.name} deleted`);
+      onDeleted();
+    } catch (ex) {
+      setBlocked(ex instanceof AdminApiError && ex.status === 409);
+      setDelErr(ex instanceof Error ? ex.message : 'Could not delete the city');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function disableInstead() {
+    setBusy(true);
+    try {
+      await adminFetch(`/admin/cities/${city.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: city.name, slug: city.slug, enabled: false, timezone: city.timezone ?? 'Asia/Kolkata',
+          center: city.center, services: city.services,
+          ...(city.version != null ? { expectedVersion: city.version } : {}),
+        }),
+      });
+      setDelErr(null);
+      setBlocked(false);
+      onMsg(`${city.name} disabled`);
+      onSaved();
+    } catch (ex) {
+      setDelErr(ex instanceof Error ? ex.message : 'Could not disable the city');
     } finally {
       setBusy(false);
     }
@@ -560,6 +611,17 @@ function CityEditor({ city, onSaved, onMsg }: { city: City; onSaved: () => void;
           <ServicePills value={services} onChange={setServices} />
         </div>
 
+        <div className="rounded-xl border border-[var(--prila-border)] p-3">
+          <label className="flex items-center justify-between gap-3 text-sm font-medium">
+            <span>Prila Shakthi</span>
+            <span className="flex items-center gap-2">
+              <span className="text-xs text-slate-500">{shakthi ? 'ON' : 'OFF'}</span>
+              <input type="checkbox" role="switch" aria-label="Prila Shakthi" checked={shakthi} onChange={(e) => setShakthi(e.target.checked)} />
+            </span>
+          </label>
+          <p className="mt-1 text-xs text-slate-500">Enable after onboarding enough verified female pilots in this city</p>
+        </div>
+
         <div>
           <PlaceSearchInput
             label="Move the centre: search a place"
@@ -578,6 +640,36 @@ function CityEditor({ city, onSaved, onMsg }: { city: City; onSaved: () => void;
       </section>
 
       <CityPricingCard key={city.id} city={city} onSaved={() => { onMsg(`Pricing times saved for ${city.name}`); onSaved(); }} />
+
+      <section className="surface space-y-3 border-red-200 p-4" aria-label="Danger zone">
+        <h2 className="text-[15px] font-semibold text-red-700">Danger zone</h2>
+        <p className="text-sm text-slate-600">
+          Delete {city.name} with its zones and fare, commission and surge settings. Only possible while it has no rides or pilots; otherwise disable it.
+        </p>
+        {delErr ? (
+          <div className="alert alert-danger flex flex-wrap items-center justify-between gap-2">
+            <span>{delErr}</span>
+            {blocked && city.enabled ? (
+              <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void disableInstead()}>
+                Disable city instead
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        <button type="button" className="btn btn-danger" disabled={busy} onClick={() => setConfirmDel(true)}>
+          Delete city
+        </button>
+      </section>
+
+      <ConfirmDialog
+        open={confirmDel}
+        danger
+        title={`Delete ${city.name}?`}
+        body={'This removes the city, all its zones and its fare and commission rules for good.\nIt is recorded in the audit log and cannot be undone.'}
+        confirmLabel="Delete city"
+        onConfirm={() => void deleteCity()}
+        onCancel={() => setConfirmDel(false)}
+      />
     </div>
   );
 }
@@ -586,7 +678,8 @@ function CityEditor({ city, onSaved, onMsg }: { city: City; onSaved: () => void;
 
 export function ServiceAreasPage() {
   const citiesQ = useAdminQuery<{ items: City[] }>('/admin/cities');
-  const cities = citiesQ.data?.items ?? [];
+  const [deletedIds, setDeletedIds] = useState<string[]>([]); // hide at once, before the reload lands
+  const cities = (citiesQ.data?.items ?? []).filter((c) => !deletedIds.includes(c.id));
   const [pickedId, setPickedId] = useState(() => {
     try {
       return localStorage.getItem(LAST_CITY_KEY) ?? '';
@@ -606,6 +699,14 @@ export function ServiceAreasPage() {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
+
+  /** Drop the city from the dropdown right away and move to the next one. */
+  function afterCityDeleted(id: string) {
+    const next = cities.find((c) => c.id !== id);
+    pick(next?.id ?? '');
+    setDeletedIds((d) => [...d, id]);
+    citiesQ.reload();
+  }
 
   function pick(id: string) {
     setPickedId(id);
@@ -658,9 +759,9 @@ export function ServiceAreasPage() {
           {citiesQ.loading ? 'Loading…' : 'No city yet. Use “Add city” to launch your first town.'}
         </div>
       ) : tab === 'city' ? (
-        <CityEditor key={city.id} city={city} onSaved={() => citiesQ.reload()} onMsg={setMsg} />
+        <CityEditor key={city.id} city={city} onSaved={() => citiesQ.reload()} onMsg={setMsg} onDeleted={() => afterCityDeleted(city.id)} />
       ) : (
-        <ZonesPage cities={cities} cityId={city.id} />
+        <ZonesPage cities={cities} cityId={city.id} onChanged={() => citiesQ.reload()} onCityDeleted={(n) => { setMsg(`${n} deleted`); afterCityDeleted(city.id); }} />
       )}
 
       {adding ? (
