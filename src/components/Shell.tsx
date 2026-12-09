@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { navigate, type RouteId } from '../lib/pathRouter';
 import { ProfileMenu } from './ProfileMenu';
@@ -6,6 +6,7 @@ import { useKycPending } from '../lib/kycAlerts';
 import { NAV_GROUPS, iconFor } from '../lib/nav';
 import { CommandPalette } from './CommandPalette';
 import { Toaster } from './Toaster';
+import { PINNED_NAV_KEY } from '../lib/session';
 import { AmbientGrid } from './AmbientGrid';
 
 type Props = {
@@ -13,42 +14,74 @@ type Props = {
   children: ReactNode;
 };
 
-const NAV_KEY = 'prila_admin_nav_groups_v2';
 const PINNED_GROUP = 'Operations';
+const HOVER_OPEN_MS = 120;
+const HOVER_CLOSE_MS = 200;
 
-// Every group except the pinned one starts collapsed; saved state overrides.
-function loadCollapsed(): Record<string, boolean> {
+function loadPinned(): Record<string, boolean> {
   const state: Record<string, boolean> = {};
-  for (const g of NAV_GROUPS) if (g.label !== PINNED_GROUP) state[g.label] = true;
   try {
-    const raw = JSON.parse(localStorage.getItem(NAV_KEY) ?? '{}');
-    if (raw && typeof raw === 'object') {
-      for (const k of Object.keys(state)) if (typeof raw[k] === 'boolean') state[k] = raw[k];
+    const raw = JSON.parse(sessionStorage.getItem(PINNED_NAV_KEY) ?? '[]');
+    if (Array.isArray(raw)) {
+      for (const g of NAV_GROUPS) if (g.label !== PINNED_GROUP && raw.includes(g.label)) state[g.label] = true;
     }
   } catch {
-    /* fall back to defaults */
+    /* fall back to all collapsed */
   }
   return state;
 }
 
 export function Shell({ route, children }: Props) {
   const kycPending = useKycPending();
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(loadCollapsed);
-  const toggle = (label: string) => setCollapsed((c) => ({ ...c, [label]: !c[label] }));
-
-  // Keep the active route's group open (covers Ctrl K jumps and deep links).
-  useEffect(() => {
-    const group = NAV_GROUPS.find((g) => g.items.some((i) => i.id === route));
-    if (group) setCollapsed((c) => (c[group.label] ? { ...c, [group.label]: false } : c));
-  }, [route]);
+  // pinned = held open by the admin (+ / −). peek = open only while the pointer is over the group.
+  const [pinned, setPinned] = useState<Record<string, boolean>>(loadPinned);
+  const [peek, setPeek] = useState<Record<string, boolean>>({});
+  const timers = useRef<Record<string, { open?: number; close?: number }>>({});
 
   useEffect(() => {
     try {
-      localStorage.setItem(NAV_KEY, JSON.stringify(collapsed));
+      sessionStorage.setItem(PINNED_NAV_KEY, JSON.stringify(Object.keys(pinned).filter((k) => pinned[k])));
     } catch {
       /* storage unavailable */
     }
-  }, [collapsed]);
+  }, [pinned]);
+
+  useEffect(() => {
+    const t = timers.current;
+    return () => {
+      for (const entry of Object.values(t)) {
+        window.clearTimeout(entry.open);
+        window.clearTimeout(entry.close);
+      }
+    };
+  }, []);
+
+  const clearTimers = (label: string) => {
+    const t = (timers.current[label] ??= {});
+    window.clearTimeout(t.open);
+    window.clearTimeout(t.close);
+    return t;
+  };
+  // Hover-intent: open after 120 ms, close after a 200 ms grace. Mouse only; touch and keyboard use the click.
+  const hoverIn = (label: string, e: PointerEvent<HTMLElement>) => {
+    if (e.pointerType !== 'mouse') return;
+    const t = clearTimers(label);
+    t.open = window.setTimeout(() => setPeek((p) => (p[label] ? p : { ...p, [label]: true })), HOVER_OPEN_MS);
+  };
+  const hoverOut = (label: string, e: PointerEvent<HTMLElement>) => {
+    if (e.pointerType !== 'mouse') return;
+    const t = clearTimers(label);
+    t.close = window.setTimeout(() => setPeek((p) => (p[label] ? { ...p, [label]: false } : p)), HOVER_CLOSE_MS);
+  };
+  const togglePin = (label: string) => {
+    clearTimers(label);
+    if (pinned[label]) {
+      setPinned((p) => ({ ...p, [label]: false }));
+      setPeek((p) => ({ ...p, [label]: false })); // unpin = collapse right away
+    } else {
+      setPinned((p) => ({ ...p, [label]: true }));
+    }
+  };
 
   return (
     <div className="min-h-screen bg-[var(--prila-bg)] lg:grid lg:grid-cols-[248px_1fr]">
@@ -82,71 +115,90 @@ export function Shell({ route, children }: Props) {
           aria-label="Main"
           className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-1 lg:flex-col lg:gap-0 lg:overflow-y-auto lg:overflow-x-hidden lg:pb-4"
         >
-          {NAV_GROUPS.map((group) => (
-            <div
-              key={group.label}
-              className={`flex gap-1 lg:mb-4 lg:block lg:space-y-0.5 ${
-                group.divider ? 'lg:mt-1 lg:border-t lg:border-[var(--prila-border-soft)] lg:pt-4' : ''
-              }`}
-            >
-              {group.label === PINNED_GROUP ? (
-                <div className="hidden px-3 pb-1 text-xs font-medium text-slate-400 lg:block">
-                  {group.label}
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  aria-expanded={!collapsed[group.label]}
-                  onClick={() => toggle(group.label)}
-                  className="hidden w-full items-center justify-between rounded-md px-3 pb-1 pt-0.5 text-xs font-medium text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--prila-purple)] lg:flex"
-                >
-                  {group.label}
-                  {collapsed[group.label] ? (
-                    <Plus size={14} strokeWidth={2} aria-hidden={true} />
-                  ) : (
-                    <Minus size={14} strokeWidth={2} aria-hidden={true} />
-                  )}
-                </button>
-              )}
-              {group.items.map((item) => {
-                const active = route === item.id;
-                const Icon = iconFor(item.id);
-                return (
+          {NAV_GROUPS.map((group) => {
+            const isPinnedGroup = group.label === PINNED_GROUP;
+            const held = !!pinned[group.label];
+            const open = isPinnedGroup || held || !!peek[group.label];
+            const hasActive = group.items.some((i) => i.id === route);
+            return (
+              <div
+                key={group.label}
+                onPointerEnter={isPinnedGroup ? undefined : (e) => hoverIn(group.label, e)}
+                onPointerLeave={isPinnedGroup ? undefined : (e) => hoverOut(group.label, e)}
+                className={`flex gap-1 lg:mb-2 lg:block ${
+                  group.divider ? 'lg:mt-1 lg:border-t lg:border-[var(--prila-border-soft)] lg:pt-3' : ''
+                }`}
+              >
+                {isPinnedGroup ? (
+                  <div className="hidden px-3 pb-1 text-xs font-medium text-slate-400 lg:block">{group.label}</div>
+                ) : (
                   <button
-                    key={item.id}
                     type="button"
-                    aria-current={active ? 'page' : undefined}
-                    onClick={() => navigate(item.id)}
-                    className={`block w-full rounded-md px-2.5 py-1.5 text-left text-[13px] whitespace-nowrap ${
-                      collapsed[group.label] ? 'lg:hidden' : ''
-                    } ${
-                      active
-                        ? 'bg-[var(--prila-purple-soft)] font-semibold text-[var(--prila-purple)]'
-                        : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    aria-expanded={open}
+                    aria-pressed={held}
+                    title={held ? 'Unpin' : 'Pin open'}
+                    onClick={() => togglePin(group.label)}
+                    className={`hidden w-full items-center justify-between rounded-md px-3 py-1 text-xs font-medium transition-colors duration-150 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--prila-purple)] lg:flex ${
+                      hasActive && !open ? 'text-[var(--prila-purple)]' : 'text-slate-400'
                     }`}
                   >
-                    <span className="flex items-center gap-2.5">
-                      <Icon
-                        size={16}
-                        strokeWidth={1.85}
-                        aria-hidden={true}
-                        className={active ? 'text-[var(--prila-purple)]' : 'text-slate-500'}
-                      />
-                      <span className="flex-1">{item.label}</span>
-                      {item.id === 'kyc' && kycPending ? (
+                    <span className="flex items-center gap-1.5">
+                      {group.label}
+                      {hasActive && !open ? (
                         <span
-                          className="min-w-5 rounded-full bg-red-600 px-1.5 text-center text-[11px] font-semibold leading-5 text-white"
-                          aria-label={`${kycPending} waiting for review`}
-                        >
-                          {kycPending > 99 ? '99+' : kycPending}
-                        </span>
+                          className="h-1.5 w-1.5 rounded-full bg-[var(--prila-purple)]"
+                          aria-label="Contains the current page"
+                        />
                       ) : null}
                     </span>
+                    <span className="nav-toggle-icon" data-pinned={held} aria-hidden={true}>
+                      <Plus size={14} strokeWidth={2} className="nav-toggle-plus" />
+                      <Minus size={14} strokeWidth={2} className="nav-toggle-minus" />
+                    </span>
                   </button>
-                );
-              })}
-            </div>
-          ))}
+                )}
+                <div className="nav-collapse" data-open={open}>
+                  <div className="nav-collapse-inner flex gap-1 lg:block lg:space-y-0.5">
+                    {group.items.map((item) => {
+                      const active = route === item.id;
+                      const Icon = iconFor(item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          aria-current={active ? 'page' : undefined}
+                          onClick={() => navigate(item.id)}
+                          className={`block w-full rounded-md px-2.5 py-1.5 text-left text-[13px] whitespace-nowrap transition-colors duration-150 ${
+                            active
+                              ? 'bg-[var(--prila-purple-soft)] font-semibold text-[var(--prila-purple)]'
+                              : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <Icon
+                              size={16}
+                              strokeWidth={1.85}
+                              aria-hidden={true}
+                              className={active ? 'text-[var(--prila-purple)]' : 'text-slate-500'}
+                            />
+                            <span className="flex-1">{item.label}</span>
+                            {item.id === 'kyc' && kycPending ? (
+                              <span
+                                className="min-w-5 rounded-full bg-red-600 px-1.5 text-center text-[11px] font-semibold leading-5 text-white"
+                                aria-label={`${kycPending} waiting for review`}
+                              >
+                                {kycPending > 99 ? '99+' : kycPending}
+                              </span>
+                            ) : null}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </nav>
         <div className="mono hidden border-t border-[var(--prila-border-soft)] px-5 py-3 text-[11px] text-slate-400 lg:block">
           Prila Admin v{__APP_VERSION__}

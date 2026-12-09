@@ -1,6 +1,20 @@
 const TOKEN_KEY = 'prila_admin_token';
 const EMAIL_KEY = 'prila_admin_email';
 
+/** Sidebar groups the admin pinned open (sessionStorage). Wiped on every login and logout. */
+export const PINNED_NAV_KEY = 'prila_admin_pinned_nav';
+/** Old persistent sidebar state; removed so it can never come back. */
+const LEGACY_NAV_KEY = 'prila_admin_nav_groups_v2';
+
+function resetSidebarState(): void {
+  try {
+    sessionStorage.removeItem(PINNED_NAV_KEY);
+    localStorage.removeItem(LEGACY_NAV_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 export function getToken(): string | null {
   return sessionStorage.getItem(TOKEN_KEY);
 }
@@ -18,6 +32,7 @@ export function displayNameFromEmail(email: string | null): string {
 }
 
 export function setSession(token: string, email: string): void {
+  resetSidebarState(); // every fresh sign-in starts with all groups collapsed
   sessionStorage.setItem(TOKEN_KEY, token);
   sessionStorage.setItem(EMAIL_KEY, email);
 }
@@ -25,4 +40,5 @@ export function setSession(token: string, email: string): void {
 export function clearSession(): void {
   sessionStorage.removeItem(TOKEN_KEY);
   sessionStorage.removeItem(EMAIL_KEY);
+  resetSidebarState();
 }

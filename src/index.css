@@ -445,3 +445,44 @@
 .logo-on-dark { display: none; }
 :root[data-theme='dark'] .logo-on-light { display: none; }
 :root[data-theme='dark'] .logo-on-dark { display: inline-block; }
+
+/* ───────── Sidebar groups: hover-to-peek / click-to-pin ─────────
+   Below lg the nav is a horizontal strip and every link shows, so the wrappers collapse to display:contents. */
+.nav-collapse,
+.nav-collapse-inner { display: contents; }
+@media (min-width: 1024px) {
+  .nav-collapse {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .nav-collapse[data-open='true'] { grid-template-rows: 1fr; }
+  .nav-collapse-inner {
+    display: block;
+    min-height: 0;
+    overflow: hidden;
+    opacity: 0;
+    transform: translateY(-4px);
+    visibility: hidden; /* closed links leave the tab order */
+    transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0s linear 200ms;
+  }
+  .nav-collapse[data-open='true'] > .nav-collapse-inner {
+    opacity: 1;
+    transform: none;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+}
+.nav-toggle-icon { position: relative; display: inline-block; width: 14px; height: 14px; }
+.nav-toggle-icon > svg {
+  position: absolute;
+  inset: 0;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease;
+}
+.nav-toggle-minus { opacity: 0; transform: rotate(-90deg); }
+.nav-toggle-icon[data-pinned='true'] .nav-toggle-plus { opacity: 0; transform: rotate(90deg); }
+.nav-toggle-icon[data-pinned='true'] .nav-toggle-minus { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .nav-collapse, .nav-collapse-inner, .nav-toggle-icon > svg { transition: none !important; }
+}
