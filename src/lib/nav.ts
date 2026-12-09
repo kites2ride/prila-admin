@@ -42,7 +42,6 @@ export const NAV_GROUPS: { label: string; divider?: boolean; items: { id: RouteI
     label: 'Growth',
     items: [
       { id: 'analytics', label: 'Analytics' },
-      { id: 'reports', label: 'Reports' },
       { id: 'home-promo', label: 'Home promo' },
       { id: 'push', label: 'Push' },
       { id: 'broadcast', label: 'Broadcast' },
@@ -70,6 +69,7 @@ export const NAV_GROUPS: { label: string; divider?: boolean; items: { id: RouteI
       { id: 'dispatch', label: 'Dispatch' },
       { id: 'pilot-quality', label: 'Pilot quality' },
       { id: 'maps', label: 'Maps (cost)' },
+      { id: 'reports', label: 'Reports' },
     ],
   },
 ];

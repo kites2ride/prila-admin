@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ListPage } from '../components/ListPage';
 import { Avatar, StatusBadge, statusLabel } from '../components/ui';
+import { PilotRideHistoryModal } from '../components/PilotRideHistoryModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { adminFetch } from '../lib/adminFetch';
 import { useAdminQuery } from '../lib/useAdminQuery';
@@ -24,6 +25,7 @@ type PilotRow = {
   duesPaise: number;
   balancePaise: number;
   lifetimeTrips: number;
+  rideCount?: number;
   createdAt?: string;
 };
 
@@ -48,6 +50,7 @@ export function PilotsPage() {
   const [duesOpen, setDuesOpen] = useState(false);
   const [duesRupees, setDuesRupees] = useState('');
   const [busy, setBusy] = useState(false);
+  const [historyId, setHistoryId] = useState<string | null>(null);
   const limit = 20;
 
   const qs = new URLSearchParams({ page: String(page), limit: String(limit) });
@@ -56,6 +59,7 @@ export function PilotsPage() {
   const { data, error, loading, reload } = useAdminQuery<PilotList>(`/admin/pilots?${qs}`);
   const walletQ = useAdminQuery<Wallet>(selectedId ? `/admin/pilots/${selectedId}/wallet` : null);
   const selected = data?.items.find((p) => p.id === selectedId) ?? null;
+  const historyOf = data?.items.find((p) => p.id === historyId) ?? null;
 
   async function setGender(gender: 'female' | 'male' | 'other') {
     if (!selectedId) return;
@@ -165,6 +169,7 @@ export function PilotsPage() {
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Rating</th>
                   <th className="px-4 py-3 text-right">Dues</th>
+                  <th className="px-4 py-3">Rides</th>
                 </tr>
               </thead>
               <tbody>
@@ -203,6 +208,19 @@ export function PilotsPage() {
                       {row.ratingAvg != null ? `${row.ratingAvg.toFixed(1)} (${row.ratingCount ?? 0})` : '—'}
                     </td>
                     <td className="px-4 py-3 text-right font-medium tabular-nums">{formatInr(row.duesPaise)}</td>
+                    <td className="px-4 py-3">
+                      <button
+                        type="button"
+                        className={`btn btn-secondary btn-sm tabular-nums ${row.rideCount ? '' : 'text-slate-500'}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setHistoryId(row.id);
+                        }}
+                        onKeyDown={(e) => e.stopPropagation()}
+                      >
+                        {row.rideCount ? `Ride history (${row.rideCount})` : '0 rides'}
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -289,6 +307,7 @@ export function PilotsPage() {
         </div>
       </ListPage>
 
+      {historyOf ? <PilotRideHistoryModal pilot={historyOf} onClose={() => setHistoryId(null)} /> : null}
       <ConfirmDialog
         open={suspendOpen}
         title="Suspend pilot"

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ListPage } from '../components/ListPage';
 import { Avatar, StatusBadge } from '../components/ui';
+import { CustomerRideHistoryModal } from '../components/CustomerRideHistoryModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { adminFetch } from '../lib/adminFetch';
 import { useAdminQuery } from '../lib/useAdminQuery';
@@ -14,6 +15,7 @@ type Rider = {
   dobLocked: boolean;
   isStudentEligible: boolean;
   status: string;
+  rideCount?: number;
   createdAt?: string;
 };
 type RiderList = { items: Rider[]; page: number; limit: number; total: number };
@@ -29,12 +31,14 @@ export function CustomersPage() {
   const [err, setErr] = useState<string | null>(null);
   const [pinConfirm, setPinConfirm] = useState(false);
   const [pinMsg, setPinMsg] = useState<string | null>(null);
+  const [historyId, setHistoryId] = useState<string | null>(null);
   const limit = 20;
 
   const qs = new URLSearchParams({ page: String(page), limit: String(limit) });
   if (search.trim()) qs.set('search', search.trim());
   const { data, error, loading, reload } = useAdminQuery<RiderList>(`/admin/riders?${qs}`);
   const selected = data?.items.find((r) => r.id === selectedId) ?? null;
+  const historyOf = data?.items.find((r) => r.id === historyId) ?? null;
 
   async function correctDob() {
     if (!selected) return;
@@ -103,6 +107,7 @@ export function CustomersPage() {
                 <th className="px-4 py-3">Gender</th>
                 <th className="px-4 py-3">Date of birth</th>
                 <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Rides</th>
               </tr>
             </thead>
             <tbody>
@@ -139,6 +144,19 @@ export function CustomersPage() {
                   <td className="px-4 py-3 tabular-nums">{r.dob ?? '—'}</td>
                   <td className="px-4 py-3">
                     <StatusBadge status={r.status} />
+                  </td>
+                  <td className="px-4 py-3">
+                    <button
+                      type="button"
+                      className={`btn btn-secondary btn-sm tabular-nums ${r.rideCount ? '' : 'text-slate-500'}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setHistoryId(r.id);
+                      }}
+                      onKeyDown={(e) => e.stopPropagation()}
+                    >
+                      {r.rideCount ? `Ride history (${r.rideCount})` : '0 rides'}
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -203,6 +221,7 @@ export function CustomersPage() {
           )}
         </div>
       </div>
+      {historyOf ? <CustomerRideHistoryModal customer={historyOf} onClose={() => setHistoryId(null)} /> : null}
     </ListPage>
   );
 }

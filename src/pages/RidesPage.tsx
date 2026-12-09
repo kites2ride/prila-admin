@@ -13,8 +13,18 @@ type RideRow = {
   serviceType: string;
   fareTotalPaise?: number;
   shakti?: boolean;
-  pickup?: { name?: string };
-  drop?: { name?: string };
+  pickup?: { name?: string; address?: string };
+  drop?: { name?: string; address?: string };
+  paymentMethod?: string;
+  shakthiRequested?: boolean;
+  rider?: { id: string; name: string | null; phone: string | null } | null;
+  pilot?: {
+    id: string;
+    name: string | null;
+    phone: string | null;
+    vehicleType: string | null;
+    vehicleNumber: string | null;
+  } | null;
   createdAt?: string;
   updatedAt?: string;
   timeline?: Array<{ at: string; from?: string; to: string; actor?: string }>;
@@ -49,6 +59,24 @@ function StuckBadge({ updatedAt }: { updatedAt?: string }) {
     <span className="badge badge-warn ml-2" title={updatedAt ? `No update since ${formatDateTime(updatedAt)}` : undefined}>
       Stuck
     </span>
+  );
+}
+
+const SERVICE_LABEL: Record<string, string> = { bike: 'Bike', auto: 'Auto', parcel: 'Parcel', logistics: 'Logistics' };
+const PAYMENT_LABEL: Record<string, string> = { cash: 'Cash', upi: 'UPI' };
+const cap = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
+
+/** Small muted id; click copies it for support lookups. */
+function CopyId({ id }: { id: string }) {
+  return (
+    <button
+      type="button"
+      className="mt-0.5 block break-all text-left text-[11px] text-slate-400 hover:text-slate-600"
+      title="Click to copy ID"
+      onClick={() => void navigator.clipboard?.writeText(id)}
+    >
+      ID {id}
+    </button>
   );
 }
 
@@ -277,12 +305,30 @@ export function RidesPage() {
                   <div className="mt-0.5">
                     <StatusBadge status={detail.data.status} />
                     {isStuck(detail.data) ? <StuckBadge updatedAt={detail.data.updatedAt} /> : null}
+                    <span className="badge ml-2">
+                      {SERVICE_LABEL[detail.data.serviceType] ?? cap(detail.data.serviceType)}
+                    </span>
+                    {detail.data.shakthiRequested || detail.data.shakti ? (
+                      <span className="badge badge-accent ml-2">Shakthi</span>
+                    ) : null}
                   </div>
+                </div>
+                <div>
+                  <span className="text-slate-500">Route</span>
+                  <div>{detail.data.pickup?.address || detail.data.pickup?.name || '—'}</div>
+                  <div className="text-slate-500">↓</div>
+                  <div>{detail.data.drop?.address || detail.data.drop?.name || '—'}</div>
                 </div>
                 <div>
                   <span className="text-slate-500">Fare</span>
                   <div>
-                    {formatInr(detail.data.fareTotalPaise)} · {detail.data.paymentStatus ?? '—'}
+                    {[
+                      formatInr(detail.data.fareTotalPaise),
+                      detail.data.paymentMethod ? (PAYMENT_LABEL[detail.data.paymentMethod] ?? cap(detail.data.paymentMethod)) : null,
+                      detail.data.paymentStatus ? cap(detail.data.paymentStatus) : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                     {detail.data.payAt ? ` · parcel, pay at ${detail.data.payAt}` : ''}
                   </div>
                 </div>
@@ -333,9 +379,37 @@ export function RidesPage() {
                   </div>
                 ) : null}
                 <div>
-                  <span className="text-slate-500">Rider / Pilot</span>
-                  <div className="break-all">{detail.data.riderId}</div>
-                  <div className="break-all text-slate-600">{detail.data.pilotId ?? '—'}</div>
+                  <span className="text-slate-500">Rider</span>
+                  <div className="font-medium">
+                    {detail.data.rider?.name || detail.data.rider?.phone || 'Unknown rider'}
+                  </div>
+                  {detail.data.rider?.name && detail.data.rider.phone ? (
+                    <div className="text-slate-600">{detail.data.rider.phone}</div>
+                  ) : null}
+                  {detail.data.riderId ? <CopyId id={detail.data.riderId} /> : null}
+                </div>
+                <div>
+                  <span className="text-slate-500">Pilot</span>
+                  {detail.data.pilot ? (
+                    <>
+                      <div className="font-medium">
+                        {detail.data.pilot.name || detail.data.pilot.phone || 'Unknown pilot'}
+                      </div>
+                      {detail.data.pilot.name && detail.data.pilot.phone ? (
+                        <div className="text-slate-600">{detail.data.pilot.phone}</div>
+                      ) : null}
+                      {detail.data.pilot.vehicleType || detail.data.pilot.vehicleNumber ? (
+                        <div className="text-slate-600">
+                          {[detail.data.pilot.vehicleType && cap(detail.data.pilot.vehicleType), detail.data.pilot.vehicleNumber]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </div>
+                      ) : null}
+                      <CopyId id={detail.data.pilot.id} />
+                    </>
+                  ) : (
+                    <div className="text-slate-400">Unassigned</div>
+                  )}
                 </div>
                 <div>
                   <span className="text-slate-500">Timeline</span>
