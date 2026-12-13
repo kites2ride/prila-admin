@@ -22,6 +22,7 @@ export type RouteId =
   | 'customers'
   | 'payouts'
   | 'home-promo'
+  | 'coupons'
   | 'push'
   | 'broadcast'
   | 'reports'
@@ -46,6 +47,7 @@ const ROUTES: RouteId[] = [
   'customers',
   'payouts',
   'home-promo',
+  'coupons',
   'push',
   'broadcast',
   'reports',

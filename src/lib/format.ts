@@ -81,3 +81,15 @@ export function formatRelative(v: string | number | Date | null | undefined): st
   if (mins < 24 * 60) return `${Math.round(mins / 60)} h ago`;
   return formatDateTime(d);
 }
+
+/** Display-only address tidy: drops a leading Google Plus Code, a trailing ", India" and a trailing 6-digit pincode. Keep the raw value for tooltips. */
+export function shortAddress(raw: string | null | undefined): string {
+  if (!raw) return '';
+  const out = raw
+    .replace(/^\s*[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}\s*,?\s*/i, '')
+    .replace(/[\s,]*India\s*$/i, '')
+    .replace(/[\s,]*\b\d{3}\s?\d{3}\s*$/, '')
+    .replace(/[\s,]+$/, '')
+    .trim();
+  return out || raw;
+}

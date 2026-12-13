@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Badge, StatusBadge } from './ui';
-import { Kpi } from './CustomerRideHistoryModal';
+import { Kpi, RideCard } from './CustomerRideHistoryModal';
 import { useAdminQuery } from '../lib/useAdminQuery';
-import { formatDateTime, formatInr } from '../lib/format';
+import { formatDate, formatDateTime, formatInr, formatTime, shortAddress } from '../lib/format';
 
 type Pilot = { id: string; name?: string; phone: string; vehicleType?: string; vehicleNumber?: string; kycStatus?: string; shakti?: boolean };
 
@@ -92,7 +92,7 @@ export function PilotRideHistoryModal({ pilot, onClose }: { pilot: Pilot; onClos
 
   return (
     <div
-      className="prila-fade fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-black/50 p-4"
+      className="prila-fade fixed inset-0 z-50 flex items-end justify-center overscroll-contain bg-black/50 p-0 sm:items-center sm:p-4"
       role="presentation"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -102,13 +102,14 @@ export function PilotRideHistoryModal({ pilot, onClose }: { pilot: Pilot; onClos
         role="dialog"
         aria-modal="true"
         aria-label={`${name} ride history`}
-        className="prila-pop flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[var(--prila-border)] bg-white shadow-[var(--prila-shadow-pop)]"
+        className="prila-pop flex h-[94dvh] w-full flex-col overflow-hidden rounded-t-2xl border sm:h-[88dvh] sm:w-[92vw] sm:max-w-7xl sm:rounded-2xl border border-[var(--prila-border)] bg-white shadow-[var(--prila-shadow-pop)]"
       >
-        <header className="flex items-start justify-between gap-3 border-b border-[var(--prila-border)] px-5 py-4">
+        <header className="sticky top-0 z-10 flex shrink-0 items-start justify-between gap-3 border-b border-[var(--prila-border)] px-4 py-3 sm:px-5 sm:py-4">
           <div className="min-w-0">
             <h2 className="truncate text-lg font-semibold text-[var(--prila-ink)]">{name}</h2>
             <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-sm text-slate-500">
               <span>{pilot.phone}</span>
+              <span aria-hidden="true">·</span>
               <span className="capitalize">
                 {pilot.vehicleType ?? '—'}
                 {pilot.vehicleNumber ? ` · ${pilot.vehicleNumber}` : ''}
@@ -117,12 +118,13 @@ export function PilotRideHistoryModal({ pilot, onClose }: { pilot: Pilot; onClos
               {pilot.shakti ? <span className="badge badge-success">Shakthi</span> : null}
             </div>
           </div>
-          <button type="button" className="btn btn-secondary btn-sm" aria-label="Close ride history" onClick={onClose}>
+          <button type="button" className="btn btn-secondary btn-sm min-h-11 min-w-11" aria-label="Close ride history" onClick={onClose}>
             ✕
           </button>
         </header>
 
-        <div className="grid grid-cols-2 gap-3 border-b border-[var(--prila-border)] px-5 py-3 sm:grid-cols-4">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain sm:overflow-visible">
+        <div className="grid shrink-0 grid-cols-2 gap-2 border-b border-[var(--prila-border)] px-3 py-3 sm:grid-cols-4 sm:gap-3 sm:px-5">
           <Kpi
             label="Total trips"
             value={s ? String(s.totalRides) : '—'}
@@ -130,33 +132,34 @@ export function PilotRideHistoryModal({ pilot, onClose }: { pilot: Pilot; onClos
           />
           <Kpi label="Pilot earnings" value={s ? formatInr(s.totalPilotEarningsPaise) : '—'} />
           <Kpi
-            label="Gross fare / Fee"
-            value={s ? `${formatInr(s.totalFarePaise)} / ${formatInr(s.totalPlatformFeePaise)}` : '—'}
+            label="Gross fare"
+            value={s ? formatInr(s.totalFarePaise) : '—'}
+            sub={s ? `Platform fee ${formatInr(s.totalPlatformFeePaise)}` : undefined}
           />
-          <Kpi label="Last trip" value={s?.lastRideAt ? formatDateTime(s.lastRideAt) : '—'} />
+          <Kpi label="Last trip" value={s?.lastRideAt ? formatDate(s.lastRideAt) : '—'} sub={s?.lastRideAt ? formatTime(s.lastRideAt) : undefined} />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--prila-border)] px-5 py-3">
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
+        <div className="flex shrink-0 flex-col gap-2 border-b border-[var(--prila-border)] px-3 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-5">
+          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0" role="group" aria-label="Filter by status">
             {STATUS_TABS.map((t) => (
               <button
                 key={t.key}
                 type="button"
                 aria-pressed={status === t.key}
-                className={`btn btn-sm ${status === t.key ? 'btn-primary' : 'btn-secondary'}`}
+                className={`btn btn-sm shrink-0 whitespace-nowrap ${status === t.key ? 'btn-primary' : 'btn-secondary'}`}
                 onClick={() => reset(() => setStatus(t.key))}
               >
                 {t.label}
               </button>
             ))}
           </div>
-          <div className="flex flex-wrap gap-2">
-            <select className="field" aria-label="Filter by service" value={service} onChange={(e) => reset(() => setService(e.target.value))}>
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+            <select className="field h-9 min-h-0 w-full py-0 sm:h-auto sm:min-h-10 sm:w-auto sm:py-2" aria-label="Filter by service" value={service} onChange={(e) => reset(() => setService(e.target.value))}>
               {SERVICES.map((x) => (
                 <option key={x.key} value={x.key}>{x.label}</option>
               ))}
             </select>
-            <select className="field" aria-label="Filter by payment" value={payment} onChange={(e) => reset(() => setPayment(e.target.value))}>
+            <select className="field h-9 min-h-0 w-full py-0 sm:h-auto sm:min-h-10 sm:w-auto sm:py-2" aria-label="Filter by payment" value={payment} onChange={(e) => reset(() => setPayment(e.target.value))}>
               {PAYMENTS.map((x) => (
                 <option key={x.key} value={x.key}>{x.label}</option>
               ))}
@@ -164,73 +167,119 @@ export function PilotRideHistoryModal({ pilot, onClose }: { pilot: Pilot; onClos
           </div>
         </div>
 
-        <div className="min-h-[14rem] flex-1 overflow-auto">
+        <div className="min-h-[14rem] sm:flex-1 sm:overflow-auto">
           {error ? (
             <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
               <p className="text-sm text-red-600" role="alert">{error}</p>
               <button type="button" className="btn btn-secondary" onClick={reload}>Retry</button>
             </div>
           ) : (
-            <table className="min-w-full text-left text-sm">
-              <thead className="sticky top-0 bg-slate-50 text-xs text-slate-500">
+            <>
+            <ul className="space-y-2.5 p-3 md:hidden">
+              {loading && !data
+                ? Array.from({ length: 3 }, (_, i) => <li key={i} aria-hidden="true" className="h-28 animate-pulse rounded-lg bg-slate-200/70" />)
+                : (data?.rides ?? []).map((r) => (
+                    <RideCard
+                      key={r._id}
+                      service={SERVICE_LABEL[r.serviceType] ?? r.serviceType}
+                      shakthi={r.isShakthi}
+                      createdAt={r.createdAt}
+                      id={r._id}
+                      status={r.status}
+                      rating={r.rating}
+                      pickup={shortAddress(r.pickupAddress)}
+                      drop={shortAddress(r.dropAddress)}
+                      party={
+                        <>
+                          <div className="text-[11px] text-slate-500">Customer</div>
+                          {r.rider ? (
+                            <>
+                              <div className="font-medium">{r.rider.name || r.rider.phone}</div>
+                              {r.rider.name ? <div className="text-slate-500">{r.rider.phone}</div> : null}
+                            </>
+                          ) : (
+                            <div className="text-slate-500">—</div>
+                          )}
+                        </>
+                      }
+                      fare={formatInr(r.finalFarePaise)}
+                      pay={PAY_LABEL[r.paymentMethod] ?? r.paymentMethod}
+                      sub={
+                        r.pilotEarningPaise != null
+                          ? `Earned ${formatInr(r.pilotEarningPaise)}${r.platformFeePaise != null ? ` · Fee ${formatInr(r.platformFeePaise)}` : ''}`
+                          : undefined
+                      }
+                      note={
+                        r.cancelReason || r.cancelledBy
+                          ? `${r.cancelledBy ? `By ${r.cancelledBy}` : ''}${r.cancelledBy && r.cancelReason ? ' · ' : ''}${r.cancelReason ?? ''}`
+                          : undefined
+                      }
+                    />
+                  ))}
+            </ul>
+            <table className="hidden w-full text-left text-sm md:table">
+              <thead className="sticky top-0 z-[1] bg-slate-50 text-xs text-slate-500">
                 <tr>
-                  <th className="px-4 py-2.5">Booked</th>
-                  <th className="px-4 py-2.5">Service</th>
-                  <th className="px-4 py-2.5">Route</th>
-                  <th className="px-4 py-2.5">Customer</th>
-                  <th className="px-4 py-2.5">Fare &amp; Pay</th>
-                  <th className="px-4 py-2.5">Status</th>
+                  <th className="whitespace-nowrap px-4 py-2.5">Booked</th>
+                  <th className="whitespace-nowrap px-4 py-2.5">Service</th>
+                  <th className="w-full px-4 py-2.5">Route</th>
+                  <th className="whitespace-nowrap px-4 py-2.5">Customer</th>
+                  <th className="whitespace-nowrap px-4 py-2.5">Fare &amp; Pay</th>
+                  <th className="whitespace-nowrap px-4 py-2.5">Status</th>
                 </tr>
               </thead>
               <tbody>
                 {loading && !data
-                  ? Array.from({ length: 5 }, (_, i) => (
+                  ? Array.from({ length: 8 }, (_, i) => (
                       <tr key={i} aria-hidden="true">
                         {Array.from({ length: 6 }, (_, j) => (
-                          <td key={j} className="px-4 py-3"><div className="h-4 animate-pulse rounded bg-slate-200/70" /></td>
+                          <td key={j} className="px-4 py-3">
+                            <div className="h-4 animate-pulse rounded bg-slate-200/70" />
+                          </td>
                         ))}
                       </tr>
                     ))
                   : (data?.rides ?? []).map((r) => (
                       <tr key={r._id} className="border-t border-[var(--prila-border)] align-top">
-                        <td className="px-4 py-3">
-                          <div className="whitespace-nowrap tabular-nums">{formatDateTime(r.createdAt)}</div>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <div className="tabular-nums">{formatDateTime(r.createdAt)}</div>
                           <div className="font-mono text-xs text-slate-500" title={r._id}>#{r._id.slice(-6)}</div>
                         </td>
-                        <td className="px-4 py-3">
-                          <div className="flex flex-wrap gap-1">
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <div className="flex gap-1">
                             <Badge>{SERVICE_LABEL[r.serviceType] ?? r.serviceType}</Badge>
                             {r.isShakthi ? <Badge tone="accent">Shakthi</Badge> : null}
                           </div>
                         </td>
-                        <td className="max-w-[16rem] px-4 py-3">
-                          <div className="truncate" title={r.pickupAddress}>{r.pickupAddress || '—'}</div>
-                          <div className="truncate text-slate-500" title={r.dropAddress}>→ {r.dropAddress || '—'}</div>
+                        <td className="w-full max-w-0 px-4 py-3">
+                          <div className="truncate" title={r.pickupAddress}>{shortAddress(r.pickupAddress) || '—'}</div>
+                          <div className="truncate text-slate-500" title={r.dropAddress}>→ {shortAddress(r.dropAddress) || '—'}</div>
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="whitespace-nowrap px-4 py-3">
                           {r.rider ? (
                             <>
-                              <div className="font-medium">{r.rider.name || r.rider.phone}</div>
+                              <div className="max-w-[14rem] truncate font-medium">{r.rider.name || r.rider.phone}</div>
                               {r.rider.name ? <div className="text-xs text-slate-500">{r.rider.phone}</div> : null}
                             </>
                           ) : (
                             <span className="text-slate-500">—</span>
                           )}
                         </td>
-                        <td className="px-4 py-3">
-                          <div className="font-semibold tabular-nums">{formatInr(r.finalFarePaise)}</div>
-                          {r.pilotEarningPaise != null ? (
-                            <div className="text-xs tabular-nums text-slate-500">
-                              Earned {formatInr(r.pilotEarningPaise)}
-                              {r.platformFeePaise != null ? ` · Fee ${formatInr(r.platformFeePaise)}` : ''}
-                            </div>
-                          ) : null}
-                          <div className="text-xs text-slate-500">{PAY_LABEL[r.paymentMethod] ?? r.paymentMethod}</div>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold tabular-nums">{formatInr(r.finalFarePaise)}</span>
+                            <Badge>{PAY_LABEL[r.paymentMethod] ?? r.paymentMethod}</Badge>
+                          </div>
+                          <div className="mt-0.5 text-xs tabular-nums text-slate-500">
+                            {r.pilotEarningPaise != null
+                              ? `Earned ${formatInr(r.pilotEarningPaise)}${r.platformFeePaise != null ? ` · Fee ${formatInr(r.platformFeePaise)}` : ''}`
+                              : '—'}
+                          </div>
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="whitespace-nowrap px-4 py-3">
                           <StatusBadge status={r.status} />
                           {r.cancelReason || r.cancelledBy ? (
-                            <div className="mt-1 max-w-[12rem] text-xs text-slate-500">
+                            <div className="mt-1 max-w-[14rem] truncate text-xs text-slate-500" title={`${r.cancelledBy ? `By ${r.cancelledBy}` : ''} ${r.cancelReason ?? ''}`}>
                               {r.cancelledBy ? <span className="capitalize">By {r.cancelledBy}</span> : null}
                               {r.cancelledBy && r.cancelReason ? ' · ' : null}
                               {r.cancelReason}
@@ -242,14 +291,16 @@ export function PilotRideHistoryModal({ pilot, onClose }: { pilot: Pilot; onClos
                     ))}
               </tbody>
             </table>
+            </>
           )}
           {!error && !loading && data && data.rides.length === 0 ? (
             <p className="px-6 py-12 text-center text-sm text-slate-500">{filtered ? 'No rides match this filter' : 'No rides yet'}</p>
           ) : null}
         </div>
+        </div>
 
         {pg && pg.total > LIMIT ? (
-          <footer className="flex items-center justify-between border-t border-[var(--prila-border)] px-5 py-3 text-sm">
+          <footer className="sticky bottom-0 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--prila-border)] px-4 py-3 text-sm sm:px-5">
             <span className="tabular-nums text-slate-500">Page {pg.page} of {pg.totalPages} · {pg.total} rides</span>
             <div className="flex gap-2">
               <button type="button" className="btn btn-secondary btn-sm" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>Prev</button>

@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react';
 import {
   Bell, BellRing, Bike, Flame, FileText, Gauge, Hexagon, IndianRupee, Landmark, LayoutDashboard,
-  LifeBuoy, Map, MapPinned, Megaphone, Radio, Receipt, Route, ScrollText, ShieldCheck, Siren,
+  LifeBuoy, Map, Ticket, MapPinned, Megaphone, Radio, Receipt, Route, ScrollText, ShieldCheck, Siren,
   SlidersHorizontal, Smartphone, Users, BarChart3, Send, ToggleRight, Wallet, Wrench,
 } from 'lucide-react';
 import type { RouteId } from './pathRouter';
@@ -11,7 +11,7 @@ export type NavIcon = ComponentType<{ size?: number; strokeWidth?: number; 'aria
 export const NAV_ICONS: Record<string, NavIcon> = {
   overview: LayoutDashboard, 'live-map': Map, rides: Route, kyc: ShieldCheck, sos: Siren, support: LifeBuoy,
   pilots: Bike, customers: Users, 'pilot-quality': Gauge, payouts: Wallet, 'services-fares': IndianRupee, 'service-control': ToggleRight,
-  analytics: BarChart3, reports: FileText, surge: Flame, maps: Receipt, 'home-promo': Megaphone, push: Bell, broadcast: Send, nudges: BellRing,
+  analytics: BarChart3, reports: FileText, surge: Flame, maps: Receipt, 'home-promo': Megaphone, coupons: Ticket, push: Bell, broadcast: Send, nudges: BellRing,
   'app-config': SlidersHorizontal, dispatch: Radio, 'service-areas': MapPinned,
   landmarks: Landmark, maintenance: Wrench, 'app-update': Smartphone, audit: ScrollText,
 };
@@ -43,6 +43,7 @@ export const NAV_GROUPS: { label: string; divider?: boolean; items: { id: RouteI
     items: [
       { id: 'analytics', label: 'Analytics' },
       { id: 'home-promo', label: 'Home promo' },
+      { id: 'coupons', label: 'Coupons' },
       { id: 'push', label: 'Push' },
       { id: 'broadcast', label: 'Broadcast' },
       { id: 'nudges', label: 'Nudges' },

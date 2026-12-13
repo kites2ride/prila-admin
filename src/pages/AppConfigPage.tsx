@@ -25,6 +25,8 @@ type ConfigValue = {
   studentPromptMaxAge?: number;
   studentPerkSlides?: PerkSlide[];
   differentRideOtpPerRide?: boolean;
+  /** Owned by Growth -> Coupons. Carried through untouched so saving App config never resets it. */
+  couponsEnabled?: boolean;
   languages?: string[];
   home?: { tilesOrder?: string[]; recentPlacesEnabled?: boolean; promoSectionEnabled?: boolean };
   locationUpdateIntervalSec?: number;
@@ -61,6 +63,7 @@ type Form = {
   studentPromptMaxAge: string;
   perkSlides: PerkSlide[];
   differentRideOtpPerRide: boolean;
+  couponsEnabled: boolean;
   flags: Record<string, boolean>;
   languages: string[];
   tilesOrder: string[];
@@ -88,6 +91,7 @@ function fromServer(meta: Meta, v: ConfigValue): Form {
     studentPromptMaxAge: String(v.studentPromptMaxAge ?? 24),
     perkSlides: (v.studentPerkSlides ?? []).map((x) => ({ ...x })),
     differentRideOtpPerRide: v.differentRideOtpPerRide ?? false,
+    couponsEnabled: v.couponsEnabled ?? false,
     flags,
     languages: v.languages ?? ['en'],
     tilesOrder: v.home?.tilesOrder ?? [],
@@ -119,6 +123,7 @@ function toServer(app: AppKey, f: Form): ConfigValue {
         ...(x.imageUrl?.trim() ? { imageUrl: x.imageUrl.trim() } : {}),
       })),
       differentRideOtpPerRide: f.differentRideOtpPerRide,
+      couponsEnabled: f.couponsEnabled,
       languages: f.languages,
       home: {
         tilesOrder: f.tilesOrder,
@@ -561,7 +566,7 @@ function AppConfigEditor({ app, onDirty }: { app: AppKey; onDirty: (d: boolean) 
               <div>
                 <p className="text-sm font-medium text-slate-800">Student perks showcase</p>
                 <p className="text-xs text-slate-500">
-                  Shown to new riders after Basic Details. Leave the image empty to use the built-in card for that slide.
+                  Shown to new customers after Basic Details. Leave the image empty to use the built-in card for that slide.
                 </p>
               </div>
               {form.perkSlides.map((sl, i) => {
@@ -608,7 +613,7 @@ function AppConfigEditor({ app, onDirty }: { app: AppKey; onDirty: (d: boolean) 
             <div>
               <p className="text-sm font-medium text-slate-800">Different ride OTP per ride</p>
               <p className="text-xs text-slate-500">
-                OFF: each rider keeps one fixed 4-digit ride PIN across trips. ON: generates a new random 4-digit OTP for every booking. Applies only after booking when starting a ride (not login OTP).
+                OFF: each customer keeps one fixed 4-digit ride PIN across trips. ON: generates a new random 4-digit OTP for every booking. Applies only after booking when starting a ride (not login OTP).
               </p>
             </div>
             <Toggle checked={form.differentRideOtpPerRide} label="Different ride OTP per ride" onChange={(v) => patch({ differentRideOtpPerRide: v })} />

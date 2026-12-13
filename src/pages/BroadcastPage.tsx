@@ -296,7 +296,7 @@ export function BroadcastPage() {
               ) : null}
               {areaOn ? (
                 <span className="block text-xs text-slate-500">
-                  Riders are placed by their last ride or fare search; pilots by their live position. People we cannot place are skipped.
+                  Customers are placed by their last ride or fare search; pilots by their live position. People we cannot place are skipped.
                 </span>
               ) : null}
             </div>
@@ -430,7 +430,7 @@ export function BroadcastPage() {
           <h2 className="text-[15px] font-semibold text-[var(--prila-ink)]">Campaign history</h2>
         </div>
         {history.error ? <div className="alert alert-danger m-4">{history.error}</div> : null}
-        <table className="mt-3 min-w-full text-left text-sm">
+        <div className="overflow-x-auto"><table className="mt-3 min-w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs text-slate-500">
             <tr>
               <th className="px-4 py-3">When</th>
@@ -484,7 +484,7 @@ export function BroadcastPage() {
               </tr>
             ) : null}
           </tbody>
-        </table>
+        </table></div>
       </section>
 
       <ConfirmDialog

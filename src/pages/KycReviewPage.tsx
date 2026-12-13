@@ -196,7 +196,7 @@ function PilotKycView() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex rounded-xl border border-[var(--prila-border)] bg-white p-1 text-sm" role="tablist">
+        <div className="flex max-w-full overflow-x-auto rounded-xl border border-[var(--prila-border)] bg-white p-1 text-sm" role="tablist">
           {(['pending', 'approved', 'rejected'] as Tab[]).map((t) => (
             <button
               key={t}
@@ -495,7 +495,7 @@ function PilotKycView() {
       <ConfirmDialog
         open={approveOpen}
         title={`Approve ${d?.name ?? 'this pilot'}?`}
-        body="They will be able to go online and take rides right away. Their selfie becomes the photo riders see."
+        body="They will be able to go online and take rides right away. Their selfie becomes the photo customers see."
         confirmLabel={busy ? 'Approving…' : 'Approve'}
         onCancel={() => setApproveOpen(false)}
         onConfirm={() => void approve()}
@@ -514,7 +514,7 @@ export function KycReviewPage() {
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-semibold text-[var(--prila-ink)]">KYC review</h1>
       </div>
-      <div className="flex gap-6 border-b border-[var(--prila-border)]" role="tablist" aria-label="KYC type">
+      <div className="flex gap-4 overflow-x-auto border-b border-[var(--prila-border)] sm:gap-6" role="tablist" aria-label="KYC type">
         {([['pilot', 'Pilot KYC'], ['student', 'Student IDs']] as Array<[Section, string]>).map(([id, label]) => (
           <button
             key={id}

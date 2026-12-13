@@ -39,7 +39,7 @@ export function AnalyticsPage() {
           <div className="font-semibold">Permission coverage</div>
           <Suspense fallback={<div className="prila-skel mt-3 h-52" aria-busy="true" />}>
             <StackedBarChart
-              categories={['Rider location', 'Pilot location', 'Rider notifications', 'Pilot notifications']}
+              categories={['Customer location', 'Pilot location', 'Customer notifications', 'Pilot notifications']}
               series={[
                 { name: 'Always', color: '#10b981', data: [perms.data.riders.locAlways ?? 0, perms.data.pilots.locAlways ?? 0, null, null] },
                 { name: 'While in use', color: '#38bdf8', data: [perms.data.riders.locWhile ?? 0, perms.data.pilots.locWhile ?? 0, null, null] },
@@ -54,7 +54,7 @@ export function AnalyticsPage() {
       {perms.data ? (
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="surface p-4">
-            <div className="font-semibold">Rider permissions</div>
+            <div className="font-semibold">Customer permissions</div>
             <div className="mt-2 text-sm text-[var(--prila-muted)]">Total {perms.data.riders.total}</div>
             <div className="mt-1 text-sm">
               Loc always {perms.data.riders.locAlways ?? 0} · while {perms.data.riders.locWhile ?? 0} · denied{' '}

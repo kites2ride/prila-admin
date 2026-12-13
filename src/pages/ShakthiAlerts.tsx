@@ -17,7 +17,7 @@ type Alert = {
 
 type Pending = { alert: Alert; action: 'suspend' | 'block' };
 
-/** Open Prila Shakthi safety alerts: pilot identity mismatches (high) and riders flagged by pilots. */
+/** Open Prila Shakthi safety alerts: pilot identity mismatches (high) and customers flagged by pilots. */
 export function ShakthiAlerts() {
   const { data, error, reload } = useAdminQuery<{ items: Alert[]; total: number }>('/admin/safety-alerts?status=open&limit=50');
   const [busy, setBusy] = useState(false);
@@ -60,7 +60,7 @@ export function ShakthiAlerts() {
                 {a.severity === 'high' ? 'High priority' : 'Review'}
               </span>
               <span className="font-semibold">
-                {a.type === 'SHAKTHI_PILOT_MISMATCH' ? 'Rider says pilot does not match photo / gender' : 'Rider flagged by pilots (male passenger on Shakthi)'}
+                {a.type === 'SHAKTHI_PILOT_MISMATCH' ? 'Customer says pilot does not match photo / gender' : 'Customer flagged by pilots (male passenger on Shakthi)'}
               </span>
               <span className="ml-auto text-xs text-[var(--prila-muted)]">{formatDateTime(a.createdAt)}</span>
             </div>
@@ -84,7 +84,7 @@ export function ShakthiAlerts() {
               ) : null}
               {a.rider ? (
                 <div>
-                  <div className="text-xs text-[var(--prila-muted)]">Rider</div>
+                  <div className="text-xs text-[var(--prila-muted)]">Customer</div>
                   <div className="font-semibold">{a.rider.name ?? 'No name'}</div>
                   <div>{a.rider.phone}</div>
                   {a.type === 'SHAKTHI_RIDER_FLAGGED' ? <div className="text-xs">{a.rider.strikes} strikes</div> : null}
@@ -127,11 +127,11 @@ export function ShakthiAlerts() {
       <ConfirmDialog
         open={pending !== null}
         danger
-        title={pending?.action === 'suspend' ? 'Suspend this pilot?' : 'Block Shakthi for this rider?'}
+        title={pending?.action === 'suspend' ? 'Suspend this pilot?' : 'Block Shakthi for this customer?'}
         body={
           pending?.action === 'suspend'
             ? 'The pilot is taken offline and cannot go online until you unsuspend the account.'
-            : 'This rider will no longer be able to request Prila Shakthi rides. Regular rides stay available.'
+            : 'This customer will no longer be able to request Prila Shakthi rides. Regular rides stay available.'
         }
         confirmLabel={pending?.action === 'suspend' ? 'Suspend Pilot' : 'Block Shakthi'}
         onCancel={() => setPending(null)}

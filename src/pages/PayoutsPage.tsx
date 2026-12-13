@@ -52,7 +52,7 @@ export function PayoutsPage() {
         error={error}
         filters={
           <select
-            className="field"
+            className="field w-full sm:w-auto"
             value={status}
             onChange={(e) => {
               setStatus(e.target.value);
@@ -86,7 +86,7 @@ export function PayoutsPage() {
                     {row.createdAt ? formatDateTime(row.createdAt) : '—'}
                   </td>
                   <td className="mono px-4 py-3 break-all text-xs text-slate-600">{row.pilotId}</td>
-                  <td className="px-4 py-3 text-right font-medium tabular-nums">{formatInr(row.amountPaise)}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums">{formatInr(row.amountPaise)}</td>
                   <td className="px-4 py-3">
                     <StatusBadge status={row.status} />
                   </td>

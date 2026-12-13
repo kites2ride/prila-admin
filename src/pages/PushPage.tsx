@@ -338,7 +338,7 @@ function TestPush() {
         <div className="grid gap-3 sm:grid-cols-[1fr_140px]">
           <input className="field w-full" placeholder="User ID" value={userId} onChange={(e) => setUserId(e.target.value)} />
           <select className="field w-full" value={typ} onChange={(e) => setTyp(e.target.value as 'rider' | 'pilot')}>
-            <option value="rider">Rider</option>
+            <option value="customer">Customer</option>
             <option value="pilot">Pilot</option>
           </select>
         </div>

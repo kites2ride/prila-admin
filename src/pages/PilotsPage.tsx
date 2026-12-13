@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { SlideOver } from '../components/SlideOver';
+import { useMediaQuery } from '../lib/useMediaQuery';
 import { ListPage } from '../components/ListPage';
 import { Avatar, StatusBadge, statusLabel } from '../components/ui';
 import { PilotRideHistoryModal } from '../components/PilotRideHistoryModal';
@@ -51,6 +53,7 @@ export function PilotsPage() {
   const [duesRupees, setDuesRupees] = useState('');
   const [busy, setBusy] = useState(false);
   const [historyId, setHistoryId] = useState<string | null>(null);
+  const isDesktop = useMediaQuery('(min-width: 1024px)');
   const limit = 20;
 
   const qs = new URLSearchParams({ page: String(page), limit: String(limit) });
@@ -119,123 +122,16 @@ export function PilotsPage() {
     }
   }
 
-  return (
+  const detail = (
     <>
-      <ListPage
-        title="Pilots"
-        page={page}
-        limit={limit}
-        total={data?.total ?? 0}
-        onPage={setPage}
-        loading={loading}
-        error={error}
-        filters={
-          <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={shaktiOnly}
-              onChange={(e) => {
-                setShaktiOnly(e.target.checked);
-                setPage(1);
-              }}
-            />
-            Shakti pilots only
-          </label>
-          <select
-            className="field"
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">All statuses</option>
-            {['active', 'suspended', 'deleted'].map((s) => (
-              <option key={s} value={s}>
-                {statusLabel(s)}
-              </option>
-            ))}
-          </select>
-          </div>
-        }
-      >
-        <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-          <div className="surface overflow-x-auto">
-            <table className="min-w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Pilot</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Rating</th>
-                  <th className="px-4 py-3 text-right">Dues</th>
-                  <th className="px-4 py-3">Rides</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(data?.items ?? []).map((row) => (
-                  <tr
-                    key={row.id}
-                    className={`cursor-pointer focus-visible:bg-violet-50 ${selectedId === row.id ? 'bg-violet-50' : ''}`}
-                    tabIndex={0}
-                    aria-selected={selectedId === row.id}
-                    onClick={() => setSelectedId(row.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setSelectedId(row.id);
-                      }
-                    }}
-                  >
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-3">
-                        <Avatar name={row.name || row.phone || '?'} />
-                        <div className="min-w-0">
-                          <div className="truncate font-semibold text-[var(--prila-ink)]">{row.name || row.phone}</div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-                            <span className="capitalize">{row.vehicleType ?? '—'}</span>
-                            <StatusBadge status={row.kycStatus ? `KYC ${row.kycStatus}` : null} />
-                            {row.online ? <span className="badge badge-success">Online</span> : null}
-                            {row.shakti ? <span className="badge badge-success">Shakti</span> : null}
-                          </div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <StatusBadge status={row.status} />
-                    </td>
-                    <td className="px-4 py-3 text-right tabular-nums">
-                      {row.ratingAvg != null ? `${row.ratingAvg.toFixed(1)} (${row.ratingCount ?? 0})` : '—'}
-                    </td>
-                    <td className="px-4 py-3 text-right font-medium tabular-nums">{formatInr(row.duesPaise)}</td>
-                    <td className="px-4 py-3">
-                      <button
-                        type="button"
-                        className={`btn btn-secondary btn-sm tabular-nums ${row.rideCount ? '' : 'text-slate-500'}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setHistoryId(row.id);
-                        }}
-                        onKeyDown={(e) => e.stopPropagation()}
-                      >
-                        {row.rideCount ? `Ride history (${row.rideCount})` : '0 rides'}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="surface p-4">
-            {!selected ? (
+      {!selected ? (
               <p className="text-sm text-slate-500">Select a pilot to view wallet and actions.</p>
             ) : (
               <div className="space-y-3">
                 <div>
                   <div className="text-lg font-semibold">{selected.name || selected.phone}</div>
                   <div className="text-xs break-all text-slate-500">{selected.id}</div>
-                  <div className="mt-2 flex items-center gap-2 text-sm">
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
                     <label htmlFor="pilot-gender" className="text-slate-500">Gender (admin-verified)</label>
                     <select
                       id="pilot-gender"
@@ -303,9 +199,171 @@ export function PilotsPage() {
                 </div>
               </div>
             )}
+    </>
+  );
+
+  return (
+    <>
+      <ListPage
+        title="Pilots"
+        page={page}
+        limit={limit}
+        total={data?.total ?? 0}
+        onPage={setPage}
+        loading={loading}
+        error={error}
+        filters={
+          <div className="flex flex-wrap items-center gap-3 [&_select]:w-full sm:[&_select]:w-auto">
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={shaktiOnly}
+              onChange={(e) => {
+                setShaktiOnly(e.target.checked);
+                setPage(1);
+              }}
+            />
+            Shakti pilots only
+          </label>
+          <select
+            className="field"
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">All statuses</option>
+            {['active', 'suspended', 'deleted'].map((s) => (
+              <option key={s} value={s}>
+                {statusLabel(s)}
+              </option>
+            ))}
+          </select>
           </div>
+        }
+      >
+        <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+          <div className="space-y-2 md:hidden">
+            {(data?.items ?? []).map((row) => (
+              <div
+                key={row.id}
+                role="button"
+                tabIndex={0}
+                aria-selected={selectedId === row.id}
+                className={`surface cursor-pointer p-3 ${selectedId === row.id ? 'border-[var(--prila-purple)]' : ''}`}
+                onClick={() => setSelectedId(row.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSelectedId(row.id);
+                  }
+                }}
+              >
+                <div className="flex items-center gap-3">
+                  <Avatar name={row.name || row.phone || '?'} />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-semibold text-[var(--prila-ink)]">{row.name || row.phone}</div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                      <span className="capitalize">{row.vehicleType ?? '—'}</span>
+                      {row.online ? <span className="badge badge-success">Online</span> : null}
+                      {row.shakti ? <span className="badge badge-success">Shakti</span> : null}
+                    </div>
+                  </div>
+                  <StatusBadge status={row.status} />
+                </div>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-sm">
+                    <span className="text-xs text-slate-500">Dues </span>
+                    <span className="whitespace-nowrap font-medium tabular-nums">{formatInr(row.duesPaise)}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className={`btn btn-secondary btn-sm min-h-11 tabular-nums ${row.rideCount ? '' : 'text-slate-500'}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setHistoryId(row.id);
+                    }}
+                    onKeyDown={(e) => e.stopPropagation()}
+                  >
+                    {row.rideCount ? `Ride history (${row.rideCount})` : '0 rides'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="surface hidden overflow-x-auto md:block">
+            <table className="min-w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs text-slate-500">
+                <tr>
+                  <th className="px-4 py-3">Pilot</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 text-right">Rating</th>
+                  <th className="px-4 py-3 text-right">Dues</th>
+                  <th className="px-4 py-3">Rides</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(data?.items ?? []).map((row) => (
+                  <tr
+                    key={row.id}
+                    className={`cursor-pointer focus-visible:bg-violet-50 ${selectedId === row.id ? 'bg-violet-50' : ''}`}
+                    tabIndex={0}
+                    aria-selected={selectedId === row.id}
+                    onClick={() => setSelectedId(row.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedId(row.id);
+                      }
+                    }}
+                  >
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <Avatar name={row.name || row.phone || '?'} />
+                        <div className="min-w-0">
+                          <div className="truncate font-semibold text-[var(--prila-ink)]">{row.name || row.phone}</div>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                            <span className="capitalize">{row.vehicleType ?? '—'}</span>
+                            <StatusBadge status={row.kycStatus ? `KYC ${row.kycStatus}` : null} />
+                            {row.online ? <span className="badge badge-success">Online</span> : null}
+                            {row.shakti ? <span className="badge badge-success">Shakti</span> : null}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <StatusBadge status={row.status} />
+                    </td>
+                    <td className="px-4 py-3 text-right tabular-nums">
+                      {row.ratingAvg != null ? `${row.ratingAvg.toFixed(1)} (${row.ratingCount ?? 0})` : '—'}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums">{formatInr(row.duesPaise)}</td>
+                    <td className="px-4 py-3">
+                      <button
+                        type="button"
+                        className={`btn btn-secondary btn-sm tabular-nums ${row.rideCount ? '' : 'text-slate-500'}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setHistoryId(row.id);
+                        }}
+                        onKeyDown={(e) => e.stopPropagation()}
+                      >
+                        {row.rideCount ? `Ride history (${row.rideCount})` : '0 rides'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {isDesktop ? <div className="surface p-4">{detail}</div> : null}
         </div>
       </ListPage>
+      <SlideOver open={!isDesktop && !!selected} title={selected?.name || selected?.phone || 'Pilot'} onClose={() => setSelectedId(null)}>
+        {detail}
+      </SlideOver>
 
       {historyOf ? <PilotRideHistoryModal pilot={historyOf} onClose={() => setHistoryId(null)} /> : null}
       <ConfirmDialog

@@ -47,7 +47,7 @@ type RideRow = {
 const TERMINAL = ['completed', 'paid', 'cancelled_by_rider', 'cancelled_by_pilot', 'cancelled_by_system', 'no_pilot_found'];
 /** A live ride with no update (status change or pilot GPS) for this long looks stuck. */
 const STUCK_AFTER_MS = 30 * 60_000;
-const CANCEL_REASONS = ['Ops cancel', 'Pilot unreachable', 'Rider unreachable', 'Stuck / inactive ride', 'Duplicate ride'];
+const CANCEL_REASONS = ['Ops cancel', 'Pilot unreachable', 'Customer unreachable', 'Stuck / inactive ride', 'Duplicate ride'];
 
 function isStuck(r: Pick<RideRow, 'status' | 'updatedAt'>): boolean {
   if (TERMINAL.includes(r.status) || !r.updatedAt) return false;
@@ -83,7 +83,7 @@ function CopyId({ id }: { id: string }) {
 const ISSUE_FILTER = '__payment_issue';
 const ISSUE_LABEL: Record<string, string> = {
   receiver_refused: "Receiver didn't pay",
-  rider_refused: "Rider didn't pay",
+  rider_refused: "Customer didn't pay",
   other: 'Cash not collected',
 };
 
@@ -163,7 +163,7 @@ export function RidesPage() {
       reload();
       detail.reload();
     } catch (e) {
-      // 409 = the ride already moved on (the pilot finished it, the rider cancelled, another admin cancelled).
+      // 409 = the ride already moved on (the pilot finished it, the customer cancelled, another admin cancelled).
       closeCancel();
       setActionErr(
         e instanceof AdminApiError && e.status === 409
@@ -192,7 +192,8 @@ export function RidesPage() {
         error={error}
         filters={
           <select
-            className="field"
+            className="field w-full sm:w-auto"
+            aria-label="Filter by status"
             value={status}
             onChange={(e) => {
               setStatus(e.target.value);
@@ -219,7 +220,43 @@ export function RidesPage() {
           </select>
         }
       >
-        <div className="surface overflow-x-auto">
+        <div className="space-y-2 md:hidden">
+          {(data?.items ?? []).map((row) => (
+            <div
+              key={row.id}
+              role="button"
+              tabIndex={0}
+              aria-label={`Open ride ${row.id}`}
+              className="surface cursor-pointer p-3"
+              onClick={() => setSelectedId(row.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setSelectedId(row.id);
+                }
+              }}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 text-sm font-medium text-[var(--prila-ink)]">
+                  <span className="block truncate">{row.pickup?.name ?? '—'}</span>
+                  <span className="block truncate text-slate-500">→ {row.drop?.name ?? '—'}</span>
+                </div>
+                <div className="whitespace-nowrap font-semibold tabular-nums">{formatInr(row.fareTotalPaise)}</div>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                <StatusBadge status={row.status} />
+                {isStuck(row) ? <StuckBadge updatedAt={row.updatedAt} /> : null}
+                {row.paymentIssue && !row.paymentIssue.resolvedAt ? (
+                  <span className="badge badge-warn">{ISSUE_LABEL[row.paymentIssue.code] ?? 'Cash not collected'}</span>
+                ) : null}
+                <span>{SERVICE_LABEL[row.serviceType] ?? row.serviceType}</span>
+                {row.shakti ? <span className="badge badge-accent">Shakti</span> : null}
+                <span className="whitespace-nowrap">· {row.createdAt ? formatDateTime(row.createdAt) : '—'}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="surface hidden overflow-x-auto md:block">
           <table className="min-w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs text-slate-500">
               <tr>
@@ -273,7 +310,7 @@ export function RidesPage() {
                   <td className="px-4 py-3 text-slate-600">
                     {row.pickup?.name ?? '—'} → {row.drop?.name ?? '—'}
                   </td>
-                  <td className="px-4 py-3 text-right font-medium tabular-nums">{formatInr(row.fareTotalPaise)}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums">{formatInr(row.fareTotalPaise)}</td>
                 </tr>
               ))}
             </tbody>
@@ -284,18 +321,19 @@ export function RidesPage() {
       {selectedId ? (
         <div className="fixed inset-0 z-40 flex justify-end bg-black/30" onClick={() => setSelectedId(null)}>
           <aside
-            className="h-full w-full max-w-md overflow-y-auto bg-white p-5 shadow-xl"
+            className="h-dvh max-h-dvh w-full overflow-y-auto overscroll-contain bg-white shadow-xl sm:max-w-md"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-3">
+            <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-[var(--prila-border)] bg-white px-5 py-3">
               <div>
                 <h2 className="text-[15px] font-semibold text-[var(--prila-ink)]">Ride detail</h2>
                 <p className="text-xs text-slate-500 break-all">{selectedId}</p>
               </div>
-              <button type="button" className="text-sm text-slate-500" onClick={() => setSelectedId(null)}>
+              <button type="button" className="btn btn-secondary min-h-11 shrink-0" onClick={() => setSelectedId(null)}>
                 Close
               </button>
             </div>
+            <div className="px-5 pb-5">
             {detail.loading ? <p className="mt-4 text-sm text-slate-500">Loading…</p> : null}
             {detail.error ? <p className="mt-4 text-sm text-red-600">{detail.error}</p> : null}
             {detail.data ? (
@@ -345,7 +383,7 @@ export function RidesPage() {
                       {formatInr(detail.data.fareTotalPaise)}
                     </div>
                     <div className="text-xs text-amber-800">
-                      {formatDateTime(detail.data.paymentIssue.at)} · follow up with the sender / rider
+                      {formatDateTime(detail.data.paymentIssue.at)} · follow up with the sender / customer
                     </div>
                     {detail.data.paymentIssue.resolvedAt ? (
                       <div className="mt-2 text-sm text-slate-700">
@@ -379,9 +417,9 @@ export function RidesPage() {
                   </div>
                 ) : null}
                 <div>
-                  <span className="text-slate-500">Rider</span>
+                  <span className="text-slate-500">Customer</span>
                   <div className="font-medium">
-                    {detail.data.rider?.name || detail.data.rider?.phone || 'Unknown rider'}
+                    {detail.data.rider?.name || detail.data.rider?.phone || 'Unknown customer'}
                   </div>
                   {detail.data.rider?.name && detail.data.rider.phone ? (
                     <div className="text-slate-600">{detail.data.rider.phone}</div>
@@ -439,6 +477,7 @@ export function RidesPage() {
                 ) : null}
               </div>
             ) : null}
+            </div>
           </aside>
         </div>
       ) : null}
@@ -446,7 +485,7 @@ export function RidesPage() {
       <ConfirmDialog
         open={cancelOpen}
         title="Cancel this ride?"
-        body="This ends the ride now, frees the pilot and tells the rider. No cancellation fee is charged. It cannot be undone."
+        body="This ends the ride now, frees the pilot and tells the customer. No cancellation fee is charged. It cannot be undone."
         confirmLabel={busy ? 'Cancelling…' : 'Cancel ride'}
         danger
         onCancel={closeCancel}

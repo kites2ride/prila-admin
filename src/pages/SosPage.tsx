@@ -42,7 +42,7 @@ export function SosPage() {
   return (
     <ListPage
       title="SOS & safety alerts"
-      description="Live rider emergency alerts and Prila Shakthi safety reviews"
+      description="Live customer emergency alerts and Prila Shakthi safety reviews"
       page={page}
       limit={limit}
       total={data?.total ?? 0}
@@ -51,7 +51,7 @@ export function SosPage() {
       error={error}
       filters={
         <select
-          className="field"
+          className="field w-full sm:w-auto"
           value={status}
           onChange={(e) => {
             setStatus(e.target.value);
@@ -73,7 +73,7 @@ export function SosPage() {
           <thead className="bg-[var(--prila-bg)] text-xs text-[var(--prila-muted)]">
             <tr>
               <th className="px-4 py-3">When</th>
-              <th className="px-4 py-3">Rider</th>
+              <th className="px-4 py-3">Customer</th>
               <th className="px-4 py-3">Location</th>
               <th className="px-4 py-3">Note</th>
               <th className="px-4 py-3">Status</th>

@@ -23,7 +23,7 @@ type Form = { name: string; aliases: string; address: string; latLng: string; pr
 const EMPTY: Form = { name: '', aliases: '', address: '', latLng: '', priority: '0', enabled: true };
 
 /**
- * Ops-curated places riders search for (bus stand, railway station, hospitals…).
+ * Ops-curated places customers search for (bus stand, railway station, hospitals…).
  * Searched before Google, so good coverage here cuts Google cost.
  */
 export function LandmarksPage() {
@@ -122,7 +122,7 @@ export function LandmarksPage() {
         <div>
           <h1 className="text-2xl font-semibold text-[var(--prila-ink)]">Landmarks</h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-500">
-            Places riders search for most. These show first in search and are free — Google is only asked when few
+            Places customers search for most. These show first in search and are free — Google is only asked when few
             landmarks match.
           </p>
         </div>
@@ -332,7 +332,7 @@ export function LandmarksPage() {
         title={editingId ? 'Save landmark changes?' : 'Create landmark?'}
         body={`${form.name.trim()}${aliases.length ? ` (also: ${aliases.join(', ')})` : ''}\n${
           point ? `${point.lat}, ${point.lng}` : ''
-        }\n${form.enabled ? 'Riders will see it in search immediately.' : 'Disabled — riders will not see it.'}\nRecorded in the audit log.`}
+        }\n${form.enabled ? 'Customers will see it in search immediately.' : 'Disabled — customers will not see it.'}\nRecorded in the audit log.`}
         confirmLabel="Save landmark"
         onConfirm={() => void save()}
         onCancel={() => setConfirmOpen(false)}

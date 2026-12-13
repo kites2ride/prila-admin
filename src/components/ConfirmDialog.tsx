@@ -59,7 +59,7 @@ export function ConfirmDialog({
         className="prila-pop w-full max-w-md rounded-xl border border-[var(--prila-border)] bg-white p-6 shadow-[var(--prila-shadow-pop)]"
       >
         <h2 className="text-lg font-semibold text-[var(--prila-ink)]">{title}</h2>
-        <p className="mt-2 max-h-[50vh] overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed text-slate-600">
+        <p className="mt-2 max-h-[50dvh] overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed text-slate-600">
           {body}
         </p>
         {children}

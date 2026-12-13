@@ -153,7 +153,7 @@ export function StudentIdsView() {
   // The list's load time is the `before` cut-off for "Approve all": later uploads are never swept in.
   useEffect(() => {
     if (list.data) setLoadedAt(new Date().toISOString());
-    // Drop ticks for riders that left the list (approved/rejected elsewhere).
+    // Drop ticks for customers that left the list (approved/rejected elsewhere).
     setChecked((c) => {
       const keep = new Set([...c].filter((id) => (list.data?.items ?? []).some((r) => r.riderId === id)));
       return keep.size === c.size ? c : keep;
@@ -235,8 +235,8 @@ export function StudentIdsView() {
       setApproveOpen(false);
       done(
         action === 'approve'
-          ? `${row.fullName ?? 'Rider'} verified for 1 year.`
-          : `${row.fullName ?? 'Rider'} rejected. They will see your reason in the app.`,
+          ? `${row.fullName ?? 'Customer'} verified for 1 year.`
+          : `${row.fullName ?? 'Customer'} rejected. They will see your reason in the app.`,
       );
     } catch (e) {
       setApproveOpen(false);
@@ -314,7 +314,7 @@ export function StudentIdsView() {
                   </th>
                 ) : null}
                 <th className="px-4 py-3 font-medium">ID</th>
-                <th className="px-4 py-3 font-medium">Rider</th>
+                <th className="px-4 py-3 font-medium">Customer</th>
                 <th className="px-4 py-3 font-medium">Phone</th>
                 <th className="px-4 py-3 font-medium">Age</th>
                 <th className="px-4 py-3 font-medium">College</th>
@@ -418,7 +418,7 @@ export function StudentIdsView() {
               rejecting ? (
                 <div className="space-y-3 rounded-2xl border border-red-200 bg-red-50/40 p-4">
                   <p className="text-sm font-semibold">
-                    Why are you rejecting? <span className="text-red-600">(the rider sees this)</span>
+                    Why are you rejecting? <span className="text-red-600">(the customer sees this)</span>
                   </p>
                   <div className="flex flex-wrap gap-2">
                     {PRESET_REASONS.map((q) => (
@@ -436,7 +436,7 @@ export function StudentIdsView() {
                   <input
                     className="field w-full"
                     maxLength={200}
-                    placeholder="Optional note for the rider"
+                    placeholder="Optional note for the customer"
                     value={custom}
                     onChange={(e) => setCustom(e.target.value)}
                   />
@@ -485,8 +485,8 @@ export function StudentIdsView() {
         title={bulkAsk === 'all' ? `Approve all ${total}?` : `Approve ${checked.size} selected?`}
         body={
           bulkAsk === 'all'
-            ? `Approve ALL ${total} pending student IDs across all pages? Riders will be notified immediately.`
-            : `Approve ${checked.size} selected student IDs? Riders will be notified immediately.`
+            ? `Approve ALL ${total} pending student IDs across all pages? Customers will be notified immediately.`
+            : `Approve ${checked.size} selected student IDs? Customers will be notified immediately.`
         }
         confirmLabel={bulkBusy ? 'Approving…' : 'Approve'}
         onCancel={() => !bulkBusy && setBulkAsk(null)}
@@ -495,8 +495,8 @@ export function StudentIdsView() {
 
       <ConfirmDialog
         open={approveOpen}
-        title={`Approve ${row?.fullName ?? 'this rider'}?`}
-        body="Student coupons unlock for 1 year and the rider is notified."
+        title={`Approve ${row?.fullName ?? 'this customer'}?`}
+        body="Student coupons unlock for 1 year and the customer is notified."
         confirmLabel={busy ? 'Approving…' : 'Approve (1 Year)'}
         onCancel={() => setApproveOpen(false)}
         onConfirm={() => void review('approve')}

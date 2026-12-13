@@ -238,7 +238,7 @@ export function ServicesFaresPage() {
       {missingRules.length ? (
         <div className="alert alert-warn" role="status">
           No fare rule yet for {missingRules.map((s) => s.name ?? s.type).join(', ')} in{' '}
-          {citiesQ.data?.items.find((c) => c.id === effectiveCity)?.name ?? 'this city'}. Riders there can't book
+          {citiesQ.data?.items.find((c) => c.id === effectiveCity)?.name ?? 'this city'}. Customers there can't book
           {missingRules.length > 1 ? ' these services' : ' it'} until you save one.
         </div>
       ) : null}
@@ -259,11 +259,11 @@ export function ServicesFaresPage() {
       </section>
 
       <section className="surface p-4">
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
           <label className="text-sm">
             City
             <select
-              className="field ml-2"
+              className="field ml-2 max-w-full"
               value={effectiveCity}
               onChange={(e) => {
                 setFare(emptyFare); // clear at once: the old city's numbers must not sit in the form
@@ -282,7 +282,7 @@ export function ServicesFaresPage() {
           <label className="text-sm">
             Service
             <select
-              className="field ml-2"
+              className="field ml-2 max-w-full"
               value={serviceType}
               onChange={(e) => setServiceType(e.target.value)}
             >

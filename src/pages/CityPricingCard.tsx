@@ -68,7 +68,7 @@ export function CityPricingCard({ city, onSaved }: { city: CityLike; onSaved: ()
         <span className="text-xs text-slate-500">Times in {city.timezone ?? 'Asia/Kolkata'} (24-hour)</span>
       </div>
       <p className="mt-1 text-sm text-slate-600">
-        Riders see the reason on the fare screen (“Night fare”, “Rush hour”, “High demand”, “Heavy traffic”). The price
+        Customers see the reason on the fare screen (“Night fare”, “Rush hour”, “High demand”, “Heavy traffic”). The price
         is locked once they book.
       </p>
       {err ? <div className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{err}</div> : null}

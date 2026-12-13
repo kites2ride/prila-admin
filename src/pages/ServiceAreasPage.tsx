@@ -93,10 +93,10 @@ function CityPicker({ cities, value, onChange }: { cities: City[]; value: string
   }, []);
 
   return (
-    <div ref={box} className="relative">
+    <div ref={box} className="relative min-w-0 max-w-full">
       <button
         type="button"
-        className="field flex min-w-[200px] items-center justify-between gap-2 text-left"
+        className="field flex min-w-[200px] max-w-full items-center justify-between gap-2 text-left"
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
@@ -258,7 +258,7 @@ function AddCityModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
 
   return (
     <div
-      className="prila-fade fixed inset-0 z-50 flex items-start justify-center overflow-auto overscroll-contain bg-black/50 p-4"
+      className="prila-fade fixed inset-0 z-50 flex items-start justify-center overflow-auto overscroll-contain bg-black/50 p-2 sm:p-4"
       role="presentation"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !busy) onClose();
@@ -720,14 +720,14 @@ export function ServiceAreasPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="mr-2 text-2xl font-semibold text-[var(--prila-ink)]">Service areas</h1>
+        <h1 className="mr-2 w-full text-2xl sm:w-auto font-semibold text-[var(--prila-ink)]">Service areas</h1>
         <CityPicker cities={cities} value={cityId} onChange={pick} />
         <button type="button" className="btn btn-secondary" onClick={() => setAdding(true)}>
           <Plus size={16} aria-hidden="true" /> Add city
         </button>
       </div>
 
-      <div className="flex gap-6 border-b border-[var(--prila-border)]" role="tablist" aria-label="Service area sections">
+      <div className="flex gap-4 overflow-x-auto border-b border-[var(--prila-border)] sm:gap-6" role="tablist" aria-label="Service area sections">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -735,7 +735,7 @@ export function ServiceAreasPage() {
             role="tab"
             aria-selected={tab === t.id}
             onClick={() => setServiceAreaTab(t.id)}
-            className={`-mb-px border-b-2 px-1 pb-2 text-sm font-semibold ${
+            className={`-mb-px min-h-11 shrink-0 whitespace-nowrap border-b-2 px-1 pb-2 text-sm font-semibold sm:min-h-0 ${
               tab === t.id ? 'border-[var(--prila-purple)] text-[var(--prila-purple)]' : 'border-transparent text-slate-600'
             }`}
           >
@@ -751,7 +751,7 @@ export function ServiceAreasPage() {
         <SettingsConfigPage
           title="Global rules"
           configKey="zones"
-          description="Service-area enforcement and the messages riders and pilots see when outside it. These apply to every city."
+          description="Service-area enforcement and the messages customers and pilots see when outside it. These apply to every city."
           banner="Enforcement decides who can book and who can go online. With no enabled service zone, enforcement is skipped automatically."
         />
       ) : !city ? (

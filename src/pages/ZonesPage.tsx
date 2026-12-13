@@ -502,8 +502,8 @@ export function ZonesPage({
         `${editingId ? 'Update' : 'Create'} ${form.type} zone "${form.name.trim()}" in ${city?.name ?? 'this city'}.`,
         `Area ${area.toFixed(2)} km² · ${points.length} points · services: ${form.services.length ? form.services.join(', ') : 'all'} · ${form.enabled ? 'enabled' : 'disabled'}.`,
         form.type === 'blocked'
-          ? 'Riders will NOT be able to start rides inside this area.'
-          : 'Riders can book and pilots can go online inside this area.',
+          ? 'Customers will NOT be able to start rides inside this area.'
+          : 'Customers can book and pilots can go online inside this area.',
         'This takes effect immediately and is recorded in the audit log.',
       ].join('\n')
     : '';
@@ -533,14 +533,14 @@ export function ZonesPage({
       {enforcement && !enforcement.active ? (
         <div className="alert alert-warn">
           {!enforcement.serviceZonesExist
-            ? 'No enabled service zone exists yet, so the service area is NOT enforced (riders can book anywhere). Draw at least one service zone to turn it on.'
+            ? 'No enabled service zone exists yet, so the service area is NOT enforced (customers can book anywhere). Draw at least one service zone to turn it on.'
             : 'Enforcement is switched off in Zone rules (zones.enforce = false). Zones are shown but not applied.'}
         </div>
       ) : null}
       <MsgToast msg={msg} />
       {zones.some((z) => z.overlaps?.length) ? (
         <div className="alert alert-warn" role="alert">
-          <strong>Zones overlap another city.</strong> Rider pickups in the overlap may be treated as the other city (its fares, Shakthi setting and pilots).
+          <strong>Zones overlap another city.</strong> Customer pickups in the overlap may be treated as the other city (its fares, Shakthi setting and pilots).
           <ul className="mt-1 list-disc pl-5">
             {zones.flatMap((z) =>
               (z.overlaps ?? []).map((o) => (
@@ -557,7 +557,7 @@ export function ZonesPage({
 
       <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
         <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
-          <div ref={mapDiv} className="h-[620px] w-full" />
+          <div ref={mapDiv} className="h-[50dvh] min-h-[320px] w-full lg:h-[620px]" />
           {mapsError ? (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white/90 p-6 text-center text-sm text-slate-700">
               <p>{mapsError}</p>
@@ -845,8 +845,8 @@ export function ZonesPage({
                 value={testRole}
                 onChange={(e) => setTestRole(e.target.value as typeof testRole)}
               >
-                <option value="pickup">as rider pickup</option>
-                <option value="drop">as rider drop</option>
+                <option value="pickup">as customer pickup</option>
+                <option value="drop">as customer drop</option>
                 <option value="pilot">as pilot going online</option>
               </select>
               <select
@@ -930,7 +930,7 @@ export function ZonesPage({
           `Delete "${editingZone?.name ?? ''}" for good.`,
           editingZone?.type === 'blocked'
             ? 'Pickups inside this area will no longer be blocked.'
-            : 'Riders will no longer be able to book and pilots to go online inside this area, unless another service zone covers it.',
+            : 'Customers will no longer be able to book and pilots to go online inside this area, unless another service zone covers it.',
           'This takes effect immediately and is recorded in the audit log. It cannot be undone.',
         ].join('\n')}
         confirmLabel={isLastZone && alsoDeleteCity ? 'Delete zone and city' : 'Delete zone'}

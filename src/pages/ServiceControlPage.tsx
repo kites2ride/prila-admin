@@ -104,7 +104,7 @@ export function ServiceControlPage() {
     <div className="space-y-6">
       <PageHeader
         title="Services Control"
-        description="Choose which services riders see in the app, and which show as Coming Soon. Changes apply within seconds — no app update needed."
+        description="Choose which services customers see in the app, and which show as Coming Soon. Changes apply within seconds — no app update needed."
         actions={
           <button type="button" className="btn btn-primary" disabled={enablingAll} onClick={() => void enableAll()}>
             <Eye size={16} strokeWidth={1.85} aria-hidden={true} />
@@ -167,7 +167,7 @@ export function ServiceControlPage() {
 
                 {s.isVisible && s.isComingSoon ? (
                   <label className="mt-4 block text-xs font-medium text-slate-500">
-                    Message riders see when they tap it
+                    Message customers see when they tap it
                     <input
                       className="field mt-1 w-full"
                       maxLength={MESSAGE_MAX}

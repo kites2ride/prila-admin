@@ -359,7 +359,7 @@ export function LiveMapPage() {
       if (r.searching) {
         markers.push(
           new google.maps.marker.AdvancedMarkerElement({
-            map: m, position: r.pickup, content: searchingPin(), zIndex: 40, gmpClickable: true, title: 'Rider looking for a pilot',
+            map: m, position: r.pickup, content: searchingPin(), zIndex: 40, gmpClickable: true, title: 'Customer looking for a pilot',
           }),
         );
       } else {
@@ -410,7 +410,7 @@ export function LiveMapPage() {
     }
   }, [zonesQ.data, layers.zones, mapsReady]);
 
-  /* ---------- Layer A: busy areas right now (riders vs free pilots, last 10 min) */
+  /* ---------- Layer A: busy areas right now (customers vs free pilots, last 10 min) */
   useEffect(() => {
     for (const p of heatPolys.current) p.setMap(null);
     heatPolys.current = [];
@@ -435,7 +435,7 @@ export function LiveMapPage() {
     }
   }, [heat, layers.busy, mapsReady]);
 
-  /* ---------- Layer B: riders turned away (outside zones, last 90 days) */
+  /* ---------- Layer B: customers turned away (outside zones, last 90 days) */
   useEffect(() => {
     for (const p of awayPolys.current) p.setMap(null);
     awayPolys.current = [];
@@ -493,7 +493,7 @@ export function LiveMapPage() {
     { id: 'offered', label: 'Deciding on a ride', color: C.offered, value: counts?.offered },
     { id: 'onRide', label: 'On a ride', color: C.onRide, value: counts?.onRide },
     { id: 'stale', label: 'No GPS (not getting rides)', color: C.stale, value: counts?.stale },
-    { id: 'searching', label: 'Riders looking for a pilot', color: C.drop, value: counts?.searching, shape: 'pulse' },
+    { id: 'searching', label: 'Customers looking for a pilot', color: C.drop, value: counts?.searching, shape: 'pulse' },
     { id: 'active', label: 'Rides in progress', color: C.onRide, value: counts?.activeRides, shape: 'line' },
   ];
 
@@ -501,17 +501,17 @@ export function LiveMapPage() {
     { id: 'pilots', label: 'Pilots' },
     { id: 'rides', label: 'Rides' },
     { id: 'zones', label: 'Service zones' },
-    { id: 'busy', label: 'Busy areas right now', hint: 'Riders vs free pilots, last 10 min' },
-    { id: 'turnedAway', label: 'Riders turned away', hint: 'Outside zones, last 90 days' },
+    { id: 'busy', label: 'Busy areas right now', hint: 'Customers vs free pilots, last 10 min' },
+    { id: 'turnedAway', label: 'Customers turned away', hint: 'Outside zones, last 90 days' },
   ];
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold text-[var(--prila-ink)]">Live map</h1>
+        <h1 className="w-full text-2xl font-semibold text-[var(--prila-ink)] sm:w-auto">Live map</h1>
         <select
           aria-label="City"
-          className="field"
+          className="field min-w-0 flex-1 sm:flex-none"
           value={cityId}
           onChange={(e) => {
             setPickedCity(e.target.value);
@@ -526,7 +526,7 @@ export function LiveMapPage() {
           ))}
         </select>
         <span
-          className={`ml-auto text-sm ${late ? 'font-semibold text-red-600' : 'text-[var(--prila-muted)]'}`}
+          className={`text-sm sm:ml-auto ${late ? 'font-semibold text-red-600' : 'text-[var(--prila-muted)]'}`}
           role="status"
           aria-live="polite"
         >
@@ -608,8 +608,8 @@ export function LiveMapPage() {
             </ul>
             {layers.busy ? (
               <div className="mt-2 space-y-1 px-1 text-xs text-[var(--prila-muted)]">
-                <Legend color="#DC2626" text="Many more riders than free pilots — send pilots" />
-                <Legend color="#F97316" text="More riders than free pilots" />
+                <Legend color="#DC2626" text="Many more customers than free pilots — send pilots" />
+                <Legend color="#F97316" text="More customers than free pilots" />
                 <Legend color="#FACC15" text="Balanced" />
                 {heat && !heat.enabled ? <p>Surge pricing is off; colours still show demand.</p> : null}
                 {heat && heat.items.every((h) => h.demand <= 0) ? <p>No ride requests in the last 10 min.</p> : null}
@@ -617,7 +617,7 @@ export function LiveMapPage() {
             ) : null}
             {layers.turnedAway ? (
               <div className="mt-2 space-y-1 px-1 text-xs text-[var(--prila-muted)]">
-                <Legend color="#6D28D9" text="Darker = more riders turned away here" />
+                <Legend color="#6D28D9" text="Darker = more customers turned away here" />
                 {awayQ.error ? <p className="text-red-600">{awayQ.error}</p> : null}
                 {awayQ.data && awayQ.data.items.length === 0 ? <p>Nobody turned away near this city yet.</p> : null}
               </div>
@@ -671,7 +671,7 @@ export function LiveMapPage() {
           ) : null}
         </aside>
 
-        <div className="surface h-[calc(100vh-180px)] min-h-[520px] overflow-hidden">
+        <div className="surface relative order-first h-[50dvh] min-h-[320px] overflow-hidden lg:order-none lg:h-[calc(100dvh-180px)] lg:min-h-[520px]">
           {mapsError ? (
             <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-sm">
               <p className="text-red-600">{mapsError}</p>

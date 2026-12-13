@@ -28,6 +28,7 @@ import { AnalyticsPage } from './pages/AnalyticsPage';
 import { NudgesPage } from './pages/NudgesPage';
 import { SosPage } from './pages/SosPage';
 import { HomePromoPage } from './pages/HomePromoPage';
+import { CouponsPage } from './pages/CouponsPage';
 import { SettingsConfigPage } from './pages/SettingsConfigPage';
 import { AppUpdatePage } from './pages/AppUpdatePage';
 
@@ -55,7 +56,7 @@ function renderPage(route: RouteId) {
           title="Dispatch"
           configKey="dispatch"
           description="How Prila finds and offers rides to nearby pilots. Start values — tune with real data."
-          banner="Live matching logic. A bad value can leave riders without pilots. Turning the engine off rolls back to the legacy search."
+          banner="Live matching logic. A bad value can leave customers without pilots. Turning the engine off rolls back to the legacy search."
           crossChecks={dispatchCrossChecks}
         />
       );
@@ -65,7 +66,7 @@ function renderPage(route: RouteId) {
           title="Surge"
           configKey="surge"
           description="Demand / supply heatmap that can raise fares. Multiplier is snapshotted into the quote at estimate time."
-          banner="Changes fares riders pay. Keep surge off until tuned."
+          banner="Changes fares customers pay. Keep surge off until tuned."
         />
       );
     case 'live-map':
@@ -101,6 +102,8 @@ function renderPage(route: RouteId) {
       return <PayoutsPage />;
     case 'home-promo':
       return <HomePromoPage />;
+    case 'coupons':
+      return <CouponsPage />;
     case 'broadcast':
       return <BroadcastPage />;
     case 'push':
@@ -127,7 +130,7 @@ function renderPage(route: RouteId) {
           title="Maintenance"
           configKey="maintenance"
           description="Show a maintenance screen in the customer and pilot apps."
-          banner="Turning this on blocks app use for everyone, including riders waiting for a pilot. Check there are no active rides first."
+          banner="Turning this on blocks app use for everyone, including customers waiting for a pilot. Check there are no active rides first."
           strongConfirm={maintenanceConfirm}
         />
       );

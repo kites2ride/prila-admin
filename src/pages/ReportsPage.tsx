@@ -43,7 +43,7 @@ export function ReportsPage() {
   return (
     <ListPage
       title="Reports inbox"
-      description="Safety and support reports from riders and pilots"
+      description="Safety and support reports from customers and pilots"
       page={page}
       limit={limit}
       total={data?.total ?? 0}
@@ -52,7 +52,7 @@ export function ReportsPage() {
       error={error}
       filters={
         <select
-          className="field"
+          className="field w-full sm:w-auto"
           value={status}
           onChange={(e) => {
             setStatus(e.target.value);

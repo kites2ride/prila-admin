@@ -93,31 +93,31 @@ export function OverviewPage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+        <div className="min-w-0">
           <h1 className="text-2xl font-semibold text-[var(--prila-ink)]">Overview</h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-500">
             {from === to ? formatYmd(from) : `${formatYmd(from)} – ${formatYmd(to)}`}
             {updatedAt ? <span className="text-slate-400"> · Updated {formatTime(updatedAt)}</span> : null}
           </p>
         </div>
-        <div className="surface flex flex-wrap items-end gap-2 p-2.5">
-          <label className="text-xs font-medium text-slate-500">
+        <div className="surface flex w-full flex-wrap items-end gap-2 p-2.5 sm:w-auto">
+          <label className="min-w-[8rem] flex-1 text-xs font-medium text-slate-500 sm:flex-none">
             From
             <input
               type="date"
               name="from"
-              className="field mt-1 block !py-1.5"
+              className="field mt-1 block w-full !py-1.5"
               value={from}
               onChange={(e) => setFrom(e.target.value)}
             />
           </label>
-          <label className="text-xs font-medium text-slate-500">
+          <label className="min-w-[8rem] flex-1 text-xs font-medium text-slate-500 sm:flex-none">
             To
             <input
               type="date"
               name="to"
-              className="field mt-1 block !py-1.5"
+              className="field mt-1 block w-full !py-1.5"
               value={to}
               onChange={(e) => setTo(e.target.value)}
             />
@@ -214,7 +214,7 @@ export function OverviewPage() {
 
           <Section title="People">
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <Metric label="Rider signups" value={formatNumber(data.signups.riders)} count={{ n: data.signups.riders, fmt: formatNumber }} />
+              <Metric label="Customer signups" value={formatNumber(data.signups.riders)} count={{ n: data.signups.riders, fmt: formatNumber }} />
               <Metric label="Pilot signups" value={formatNumber(data.signups.pilots)} count={{ n: data.signups.pilots, fmt: formatNumber }} />
               <div className="surface p-4">
                 <div className="text-[13px] font-medium text-[var(--prila-muted)]">Online pilots now</div>
@@ -233,12 +233,12 @@ export function OverviewPage() {
 
           <Section title="Engagement">
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <Metric label="Rider app opens" value={formatNumber(data.logins?.riders ?? 0)} />
+              <Metric label="Customer app opens" value={formatNumber(data.logins?.riders ?? 0)} />
               <Metric label="Pilot app opens" value={formatNumber(data.logins?.pilots ?? 0)} />
               <Metric
                 label="Daily active users"
                 value={`${formatNumber(data.dau?.riders ?? 0)} / ${formatNumber(data.dau?.pilots ?? 0)}`}
-                hint="Riders / pilots"
+                hint="Customers / pilots"
               />
               <Metric label="Screen time" value={formatDuration(data.screenTimeSec)} hint="From screen_time events" />
             </div>
