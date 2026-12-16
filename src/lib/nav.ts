@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react';
 import {
   Bell, BellRing, Bike, Flame, FileText, Gauge, Hexagon, IndianRupee, Landmark, LayoutDashboard,
-  LifeBuoy, Map, Ticket, MapPinned, Megaphone, Radio, Receipt, Route, ScrollText, ShieldCheck, Siren,
+  LifeBuoy, PhoneCall, Map, Images, Ticket, MapPinned, Megaphone, Radio, Receipt, Route, Gift, ScrollText, ShieldCheck, Siren,
   SlidersHorizontal, Smartphone, Users, BarChart3, Send, ToggleRight, Wallet, Wrench,
 } from 'lucide-react';
 import type { RouteId } from './pathRouter';
@@ -11,9 +11,9 @@ export type NavIcon = ComponentType<{ size?: number; strokeWidth?: number; 'aria
 export const NAV_ICONS: Record<string, NavIcon> = {
   overview: LayoutDashboard, 'live-map': Map, rides: Route, kyc: ShieldCheck, sos: Siren, support: LifeBuoy,
   pilots: Bike, customers: Users, 'pilot-quality': Gauge, payouts: Wallet, 'services-fares': IndianRupee, 'service-control': ToggleRight,
-  analytics: BarChart3, reports: FileText, surge: Flame, maps: Receipt, 'home-promo': Megaphone, coupons: Ticket, push: Bell, broadcast: Send, nudges: BellRing,
+  analytics: BarChart3, reports: FileText, surge: Flame, maps: Receipt, 'home-promo': Megaphone, coupons: Ticket, ads: Images, push: Bell, broadcast: Send, nudges: BellRing,
   'app-config': SlidersHorizontal, dispatch: Radio, 'service-areas': MapPinned,
-  landmarks: Landmark, maintenance: Wrench, 'app-update': Smartphone, audit: ScrollText,
+  landmarks: Landmark, maintenance: Wrench, 'app-update': Smartphone, 'support-settings': PhoneCall, referrals: Gift, audit: ScrollText,
 };
 export const iconFor = (id: RouteId) => NAV_ICONS[id] ?? Hexagon;
 
@@ -44,6 +44,7 @@ export const NAV_GROUPS: { label: string; divider?: boolean; items: { id: RouteI
       { id: 'analytics', label: 'Analytics' },
       { id: 'home-promo', label: 'Home promo' },
       { id: 'coupons', label: 'Coupons' },
+      { id: 'ads', label: 'Promotions & Ads' },
       { id: 'push', label: 'Push' },
       { id: 'broadcast', label: 'Broadcast' },
       { id: 'nudges', label: 'Nudges' },
@@ -57,6 +58,8 @@ export const NAV_GROUPS: { label: string; divider?: boolean; items: { id: RouteI
       { id: 'landmarks', label: 'Landmarks' },
       { id: 'maintenance', label: 'Maintenance' },
       { id: 'app-update', label: 'App update' },
+      { id: 'support-settings', label: 'Support & helpline' },
+      { id: 'referrals', label: 'Referral program' },
     ],
   },
   { label: 'Security', items: [{ id: 'audit', label: 'Audit log' }] },

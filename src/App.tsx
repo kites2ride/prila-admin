@@ -29,8 +29,11 @@ import { NudgesPage } from './pages/NudgesPage';
 import { SosPage } from './pages/SosPage';
 import { HomePromoPage } from './pages/HomePromoPage';
 import { CouponsPage } from './pages/CouponsPage';
+import { AdsPage } from './pages/AdsPage';
 import { SettingsConfigPage } from './pages/SettingsConfigPage';
 import { AppUpdatePage } from './pages/AppUpdatePage';
+import { ReferralSettingsPage } from './pages/ReferralSettingsPage';
+import { SupportSettingsPage } from './pages/SupportSettingsPage';
 
 const dispatchCrossChecks = (v: Record<string, string>): Record<string, string> =>
   Number(v.offerTimeoutSec) >= Number(v.maxSearchSec)
@@ -104,6 +107,8 @@ function renderPage(route: RouteId) {
       return <HomePromoPage />;
     case 'coupons':
       return <CouponsPage />;
+    case 'ads':
+      return <AdsPage />;
     case 'broadcast':
       return <BroadcastPage />;
     case 'push':
@@ -134,6 +139,10 @@ function renderPage(route: RouteId) {
           strongConfirm={maintenanceConfirm}
         />
       );
+    case 'support-settings':
+      return <SupportSettingsPage />;
+    case 'referrals':
+      return <ReferralSettingsPage />;
     case 'app-update':
       return <AppUpdatePage />;
     case 'services-fares':

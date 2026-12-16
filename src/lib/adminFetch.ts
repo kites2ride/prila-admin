@@ -32,18 +32,36 @@ function withDetails(message: string, details: unknown): string {
   return parts.length ? `${message} — ${parts.join('; ')}` : message;
 }
 
+/** Endpoints where 401 means "bad credentials", not "session expired". */
+function isAuthEndpoint(path: string): boolean {
+  return /^\/admin\/(login|auth\/login)(\?|$)/.test(path) || /^\/(auth\/)?login(\?|$)/.test(path);
+}
+
 export async function adminFetch<T>(
   path: string,
   init: RequestInit & { signal?: AbortSignal } = {},
 ): Promise<T> {
   const headers = new Headers(init.headers);
-  if (!headers.has('Content-Type') && init.body) {
+  // FormData must keep its browser-generated multipart boundary, so no JSON content type for it.
+  if (!headers.has('Content-Type') && init.body && !(init.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
   const token = getToken();
   if (token) headers.set('Authorization', `Bearer ${token}`);
 
   const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  if (res.status === 401 && (isAuthEndpoint(path) || !token)) {
+    // Credential check (or no session to expire): surface the backend's message, never "Session expired".
+    let message = '';
+    try {
+      const body = (await res.json()) as { error?: { message?: unknown } | string; message?: unknown };
+      const raw = typeof body.error === 'string' ? body.error : body.error?.message ?? body.message;
+      if (typeof raw === 'string') message = raw;
+    } catch {
+      /* non-JSON body */
+    }
+    throw new AdminApiError('INVALID_CREDENTIALS', message || 'Invalid email or password', 401);
+  }
   if (res.status === 401) {
     clearSession();
     if (window.location.hash !== '#/login') {

@@ -118,6 +118,7 @@ export function ServicesFaresPage() {
   const servicesQ = useAdminQuery<{ items: Service[] }>('/admin/services');
   const citiesQ = useAdminQuery<{ items: City[] }>('/admin/cities');
   const [cityId, setCityId] = useState('');
+  const [togglingType, setTogglingType] = useState<string | null>(null);
   const effectiveCity = cityId || citiesQ.data?.items[0]?.id || '';
   const faresQ = useAdminQuery<{ items: Fare[] }>(
     effectiveCity ? `/admin/fares?cityId=${effectiveCity}` : null,
@@ -155,6 +156,16 @@ export function ServicesFaresPage() {
       body: JSON.stringify({ enabled }),
     });
     servicesQ.reload();
+  }
+
+  /** Disables a service's switch while its PATCH is in flight. */
+  async function runToggle(type: string, enabled: boolean) {
+    setTogglingType(type);
+    try {
+      await toggleService(type, enabled);
+    } finally {
+      setTogglingType(null);
+    }
   }
 
   const saved = faresQ.data?.items.find((f) => f.serviceType === serviceType);
@@ -246,15 +257,44 @@ export function ServicesFaresPage() {
       <section className="surface p-4">
         <h2 className="text-[15px] font-semibold text-[var(--prila-ink)]">Services</h2>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          {(servicesQ.data?.items ?? []).map((s) => (
-            <label key={s.type} className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 px-3 py-2 text-sm">
-              <span className="flex flex-col items-start gap-0.5">
-                <span className="font-medium">{s.name}</span>
-                <span className="rounded bg-slate-100 px-1.5 text-[11px] leading-4 text-slate-500">{s.type}</span>
-              </span>
-              <input type="checkbox" checked={s.enabled} onChange={(e) => void toggleService(s.type, e.target.checked)} />
-            </label>
-          ))}
+          {(servicesQ.data?.items ?? []).map((s) => {
+            const saving = togglingType === s.type;
+            return (
+              <div
+                key={s.type}
+                className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-sm transition-colors ${
+                  s.enabled ? 'border-slate-200' : 'border-slate-100 bg-slate-50/60 text-slate-400'
+                }`}
+              >
+                <span className="flex flex-col items-start gap-0.5">
+                  <span className="font-medium">{s.name}</span>
+                  <span className="rounded bg-slate-100 px-1.5 text-[11px] leading-4 text-slate-500">{s.type}</span>
+                </span>
+                <span className="flex items-center gap-2">
+                  <span className={`text-xs font-medium ${s.enabled ? 'text-emerald-600' : 'text-slate-400'}`}>
+                    {s.enabled ? 'On' : 'Off'}
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={s.enabled}
+                    aria-label={`${s.name ?? s.type} service`}
+                    disabled={saving}
+                    onClick={() => void runToggle(s.type, !s.enabled)}
+                    className={`relative h-[22px] w-10 shrink-0 rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${
+                      s.enabled ? 'bg-emerald-500' : 'bg-slate-300'
+                    }`}
+                  >
+                    <span
+                      className={`absolute left-0.5 top-0.5 h-[18px] w-[18px] rounded-full bg-[#ffffff] shadow-sm transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${
+                        s.enabled ? 'translate-x-[18px]' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </span>
+              </div>
+            );
+          })}
         </div>
       </section>
 

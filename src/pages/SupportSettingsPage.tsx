@@ -1,0 +1,332 @@
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { Card, Field, inputCls, Toggle } from '../components/formKit';
+import { SaveButton } from '../components/SaveButton';
+import { adminFetch } from '../lib/adminFetch';
+import { toast } from '../lib/toast';
+import { useAdminQuery } from '../lib/useAdminQuery';
+
+type SupportConfig = {
+  id?: string;
+  pilotSupportPhone: string | null;
+  pilotSupportWhatsApp: string | null;
+  customerSupportPhone: string | null;
+  customerSupportWhatsApp: string | null;
+  supportHoursEn: string | null;
+  supportHoursTe: string | null;
+  updatedByAdminId?: string | null;
+  updatedAt?: string | null;
+};
+
+type Form = {
+  pilotPhone: string;
+  pilotWhatsApp: string;
+  customerPhone: string;
+  customerWhatsApp: string;
+  hoursEn: string;
+  hoursTe: string;
+};
+type Errors = Partial<Record<keyof Form, string>>;
+
+const HOURS_MAX = 200;
+
+const fromServer = (c: SupportConfig): Form => ({
+  pilotPhone: c.pilotSupportPhone ?? '',
+  pilotWhatsApp: c.pilotSupportWhatsApp ?? '',
+  customerPhone: c.customerSupportPhone ?? '',
+  customerWhatsApp: c.customerSupportWhatsApp ?? '',
+  hoursEn: c.supportHoursEn ?? '',
+  hoursTe: c.supportHoursTe ?? '',
+});
+
+/** Indian mobile: optional +91 / 91 / 0 prefix, then 10 digits starting 6-9. Spaces, dashes ignored. */
+export function normalizeIndianPhone(raw: string): string | null {
+  const t = raw.replace(/[\s\-()]/g, '');
+  const m = /^(?:\+?91|0)?([6-9]\d{9})$/.exec(t);
+  return m ? `+91${m[1]}` : null;
+}
+
+const phoneError = (v: string): string | undefined =>
+  !v.trim() || normalizeIndianPhone(v) ? undefined : 'Enter a valid Indian number, e.g. +91 98765 43210';
+
+const sameNumber = (a: string, b: string) => {
+  const x = normalizeIndianPhone(a);
+  return x !== null && x === normalizeIndianPhone(b);
+};
+
+function validate(f: Form): Errors {
+  const e: Errors = {};
+  if (!f.pilotPhone.trim()) e.pilotPhone = 'Required — shown on the Pilot login Help sheet';
+  else e.pilotPhone = phoneError(f.pilotPhone);
+  e.pilotWhatsApp = phoneError(f.pilotWhatsApp);
+  e.customerPhone = phoneError(f.customerPhone);
+  e.customerWhatsApp = phoneError(f.customerWhatsApp);
+  if (f.hoursEn.length > HOURS_MAX) e.hoursEn = `Max ${HOURS_MAX} characters`;
+  if (f.hoursTe.length > HOURS_MAX) e.hoursTe = `Max ${HOURS_MAX} characters`;
+  return Object.fromEntries(Object.entries(e).filter(([, v]) => v)) as Errors;
+}
+
+const orNull = (s: string) => (s.trim() ? s.trim() : null);
+const phoneOrNull = (s: string) => (s.trim() ? normalizeIndianPhone(s) ?? s.trim() : null);
+
+function fmtTime(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? ''
+    : d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) + ' IST';
+}
+
+export function SupportSettingsPage() {
+  const q = useAdminQuery<SupportConfig>('/admin/settings/support');
+  const uid = useId();
+  const [form, setForm] = useState<Form | null>(null);
+  const [saved, setSaved] = useState<Form | null>(null);
+  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+  const [waSame, setWaSame] = useState(false);
+  const [custSame, setCustSame] = useState(false);
+  const [touched, setTouched] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [banner, setBanner] = useState<string | null>(null);
+
+  const apply = useCallback((c: SupportConfig) => {
+    const f = fromServer(c);
+    setForm(f);
+    setSaved(f);
+    setUpdatedAt(c.updatedAt ?? null);
+    setWaSame(Boolean(f.pilotPhone) && sameNumber(f.pilotWhatsApp, f.pilotPhone));
+    setCustSame(Boolean(f.pilotPhone) && sameNumber(f.customerPhone, f.pilotPhone));
+  }, []);
+
+  useEffect(() => {
+    if (q.data) apply(q.data);
+  }, [q.data, apply]);
+
+  const dirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(saved), [form, saved]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const h = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', h);
+    return () => window.removeEventListener('beforeunload', h);
+  }, [dirty]);
+
+  if (q.error && !form) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-3">
+        <h1 className="text-2xl font-semibold text-[var(--prila-ink)]">Support &amp; helpline</h1>
+        <div className="alert alert-danger" role="alert">{q.error}</div>
+        <button type="button" className="btn btn-secondary" onClick={q.reload}>Retry</button>
+      </div>
+    );
+  }
+  if (!form || !saved) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-1">
+        <h1 className="text-2xl font-semibold text-[var(--prila-ink)]">Support &amp; helpline</h1>
+        <p className="mt-1 text-sm text-slate-500">Loading…</p>
+      </div>
+    );
+  }
+
+  const errors = validate(form);
+  const shown: Errors = touched ? errors : {};
+  const id = (n: string) => `${uid}-${n}`;
+
+  // Linked fields mirror the helpline while their toggle is on.
+  const patch = (v: Partial<Form>) => {
+    setBanner(null);
+    setForm((s) => {
+      if (!s) return s;
+      const n = { ...s, ...v };
+      if (v.pilotPhone !== undefined) {
+        if (waSame) n.pilotWhatsApp = v.pilotPhone;
+        if (custSame) n.customerPhone = v.pilotPhone;
+      }
+      return n;
+    });
+  };
+
+  function toggleWa(on: boolean) {
+    setWaSame(on);
+    if (on) patch({ pilotWhatsApp: form!.pilotPhone });
+  }
+  function toggleCust(on: boolean) {
+    setCustSame(on);
+    if (on) patch({ customerPhone: form!.pilotPhone });
+  }
+
+  async function save() {
+    setErr(null);
+    setBanner(null);
+    setTouched(true);
+    const n = Object.keys(errors).length;
+    if (n > 0) {
+      setErr(`Fix ${n} highlighted issue${n > 1 ? 's' : ''} before saving.`);
+      return;
+    }
+    setSaving(true);
+    try {
+      const f = form!;
+      const res = await adminFetch<SupportConfig>('/admin/settings/support', {
+        method: 'PUT',
+        body: JSON.stringify({
+          pilotSupportPhone: phoneOrNull(f.pilotPhone),
+          pilotSupportWhatsApp: phoneOrNull(f.pilotWhatsApp),
+          customerSupportPhone: phoneOrNull(f.customerPhone),
+          customerSupportWhatsApp: phoneOrNull(f.customerWhatsApp),
+          supportHoursEn: orNull(f.hoursEn),
+          supportHoursTe: orNull(f.hoursTe),
+        }),
+      });
+      apply(res);
+      setTouched(false);
+      const when = fmtTime(res.updatedAt) || fmtTime(new Date().toISOString());
+      const m = `Support settings saved. Last updated ${when}.`;
+      setBanner(m);
+      toast(m, 'success');
+    } catch (ex) {
+      // Server 400s (e.g. invalid phone) arrive here with the backend's message.
+      setErr(ex instanceof Error ? ex.message : 'Save failed');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function discard() {
+    if (dirty && !window.confirm('Discard all unsaved changes?')) return;
+    apply({
+      pilotSupportPhone: saved!.pilotPhone,
+      pilotSupportWhatsApp: saved!.pilotWhatsApp,
+      customerSupportPhone: saved!.customerPhone,
+      customerSupportWhatsApp: saved!.customerWhatsApp,
+      supportHoursEn: saved!.hoursEn,
+      supportHoursTe: saved!.hoursTe,
+      updatedAt,
+    });
+    setTouched(false);
+    setErr(null);
+  }
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-5">
+      <div>
+        <h1 className="text-2xl font-semibold text-[var(--prila-ink)]">Support &amp; helpline</h1>
+        <p className="mt-1 max-w-2xl text-sm text-slate-500">
+          Numbers and hours shown in the Pilot and Customer apps. Indian numbers are saved as +91XXXXXXXXXX.
+        </p>
+        <p className="text-xs text-slate-400">
+          {updatedAt ? `Last updated ${fmtTime(updatedAt)}` : 'Not saved yet'}
+        </p>
+      </div>
+
+      {err ? <div className="alert alert-danger" role="alert">{err}</div> : null}
+      {banner ? <div className="alert alert-success" role="status">{banner}</div> : null}
+
+      <Card title="Pilot support" subtitle="Used on the Pilot login Help sheet and the Pilot Support screens.">
+        <Field label="Pilot Helpline Phone Number" htmlFor={id('pp')} error={shown.pilotPhone}>
+          <input
+            id={id('pp')}
+            type="tel"
+            inputMode="tel"
+            autoComplete="off"
+            placeholder="+91 98765 43210"
+            className={inputCls(!!shown.pilotPhone)}
+            value={form.pilotPhone}
+            onChange={(e) => patch({ pilotPhone: e.target.value })}
+          />
+        </Field>
+        <Field label="Pilot WhatsApp Support Number" htmlFor={id('pw')} error={shown.pilotWhatsApp}>
+          <div className="mb-2 flex items-center gap-2">
+            <Toggle checked={waSame} onChange={toggleWa} label="Same as helpline phone" />
+            <span className="text-sm text-slate-600">Same as helpline phone</span>
+          </div>
+          <input
+            id={id('pw')}
+            type="tel"
+            inputMode="tel"
+            autoComplete="off"
+            placeholder="+91 98765 43210"
+            disabled={waSame}
+            className={inputCls(!!shown.pilotWhatsApp)}
+            value={form.pilotWhatsApp}
+            onChange={(e) => patch({ pilotWhatsApp: e.target.value })}
+          />
+        </Field>
+      </Card>
+
+      <Card title="Customer support" subtitle="Shown in the Customer app help screens.">
+        <Field label="Customer Helpline Phone Number" htmlFor={id('cp')} error={shown.customerPhone}>
+          <div className="mb-2 flex items-center gap-2">
+            <Toggle checked={custSame} onChange={toggleCust} label="Same as Pilot helpline" />
+            <span className="text-sm text-slate-600">Same as Pilot helpline</span>
+          </div>
+          <input
+            id={id('cp')}
+            type="tel"
+            inputMode="tel"
+            autoComplete="off"
+            placeholder="+91 98765 43210"
+            disabled={custSame}
+            className={inputCls(!!shown.customerPhone)}
+            value={form.customerPhone}
+            onChange={(e) => patch({ customerPhone: e.target.value })}
+          />
+        </Field>
+        <Field label="Customer WhatsApp Support Number" htmlFor={id('cw')} error={shown.customerWhatsApp}>
+          <input
+            id={id('cw')}
+            type="tel"
+            inputMode="tel"
+            autoComplete="off"
+            placeholder="+91 98765 43210"
+            className={inputCls(!!shown.customerWhatsApp)}
+            value={form.customerWhatsApp}
+            onChange={(e) => patch({ customerWhatsApp: e.target.value })}
+          />
+        </Field>
+      </Card>
+
+      <Card title="Support operating hours">
+        <Field
+          label="Support Operating Hours (English)"
+          htmlFor={id('he')}
+          error={shown.hoursEn}
+          counter={`${form.hoursEn.length}/${HOURS_MAX}`}
+        >
+          <input
+            id={id('he')}
+            className={inputCls(!!shown.hoursEn)}
+            placeholder="Mon-Sat, 9 AM - 8 PM"
+            value={form.hoursEn}
+            onChange={(e) => patch({ hoursEn: e.target.value })}
+          />
+        </Field>
+        <Field
+          label="Support Operating Hours (Telugu)"
+          htmlFor={id('ht')}
+          error={shown.hoursTe}
+          counter={`${form.hoursTe.length}/${HOURS_MAX}`}
+        >
+          <input
+            id={id('ht')}
+            lang="te"
+            className={inputCls(!!shown.hoursTe)}
+            value={form.hoursTe}
+            onChange={(e) => patch({ hoursTe: e.target.value })}
+          />
+        </Field>
+      </Card>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <SaveButton saving={saving} failed={Boolean(err)} disabled={!dirty} onClick={() => void save()}>
+          Save Changes
+        </SaveButton>
+        <button type="button" disabled={saving || !dirty} onClick={discard} className="btn btn-secondary">
+          Discard
+        </button>
+        {dirty ? <span className="text-xs text-amber-600">Unsaved changes</span> : null}
+      </div>
+    </div>
+  );
+}

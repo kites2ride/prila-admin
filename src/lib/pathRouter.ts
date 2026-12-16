@@ -4,6 +4,8 @@ export type RouteId =
   | 'kyc'
   | 'app-config'
   | 'support'
+  | 'support-settings'
+  | 'referrals'
   | 'maintenance'
   | 'app-update'
   | 'service-areas'
@@ -23,6 +25,7 @@ export type RouteId =
   | 'payouts'
   | 'home-promo'
   | 'coupons'
+  | 'ads'
   | 'push'
   | 'broadcast'
   | 'reports'
@@ -48,6 +51,7 @@ const ROUTES: RouteId[] = [
   'payouts',
   'home-promo',
   'coupons',
+  'ads',
   'push',
   'broadcast',
   'reports',
@@ -55,6 +59,8 @@ const ROUTES: RouteId[] = [
   'nudges',
   'sos',
   'support',
+  'support-settings',
+  'referrals',
   'maintenance',
   'app-update',
   'service-areas',
