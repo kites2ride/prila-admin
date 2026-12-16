@@ -200,6 +200,60 @@ function diffLines(app: AppKey, before: Form, after: Form, cities: City[]): stri
 
 /* ───────────── small UI pieces ───────────── */
 
+/** Screens the apps can open from the promo button. Keep in sync with AccountAction.fromLink in the customer app. */
+const LINK_OPTIONS: { value: string; label: string }[] = [
+  { value: 'prila://rides', label: 'My rides' },
+  { value: 'prila://wallet', label: 'Wallet' },
+  { value: 'prila://notifications', label: 'Notifications' },
+  { value: 'prila://saved-places', label: 'Saved places' },
+];
+const CUSTOM = '__custom__';
+
+function LinkPicker({ id, value, error, onChange }: { id: string; value: string; error?: string; onChange: (v: string) => void }) {
+  const known = LINK_OPTIONS.some((o) => o.value === value);
+  const [custom, setCustom] = useState(value !== '' && !known);
+  const selected = custom ? CUSTOM : value;
+  return (
+    <Field label="Button link" htmlFor={id} error={error} hint="Where the button takes the user. Pick a screen, or use a web page.">
+      <div className="space-y-2">
+        <select
+          id={id}
+          className={inputCls(!!error)}
+          value={selected}
+          onChange={(ev) => {
+            const v = ev.target.value;
+            if (v === CUSTOM) {
+              setCustom(true);
+              onChange('');
+            } else {
+              setCustom(false);
+              onChange(v);
+            }
+          }}
+        >
+          <option value="">No link</option>
+          {LINK_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>{o.label}</option>
+          ))}
+          <option value={CUSTOM}>Web page (https://…)</option>
+        </select>
+        {custom ? (
+          <input
+            className={inputCls(!!error)}
+            value={value}
+            maxLength={LIMITS.url}
+            autoComplete="off"
+            inputMode="url"
+            aria-label="Web page URL"
+            placeholder="https://prila.in/offers"
+            onChange={(ev) => onChange(ev.target.value)}
+          />
+        ) : null}
+      </div>
+    </Field>
+  );
+}
+
 function ImageUploader({ id, url, onChange }: { id: string; url: string; onChange: (u: string) => void }) {
   const ref = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -512,22 +566,7 @@ export function HomePromoPage() {
                   placeholder="Book now"
                 />
               </Field>
-              <Field
-                label="Button link"
-                htmlFor={id('link')}
-                error={e.deepLink}
-                hint="prila://<route> or https://"
-              >
-                <input
-                  id={id('link')}
-                  className={inputCls(!!e.deepLink)}
-                  value={f.deepLink}
-                  maxLength={LIMITS.url}
-                  autoComplete="off"
-                  onChange={(ev) => patch({ deepLink: ev.target.value })}
-                  placeholder="prila://book"
-                />
-              </Field>
+              <LinkPicker id={id('link')} value={f.deepLink} error={e.deepLink} onChange={(v) => patch({ deepLink: v })} />
             </div>
           </Card>
 
