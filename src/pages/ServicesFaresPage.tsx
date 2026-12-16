@@ -28,6 +28,9 @@ type Fare = {
   nightMultiplier: number;
   surgeMultiplier: number;
   waitingPerMinutePaise: number;
+  /** Optional: older API responses omit these; defaults apply. */
+  freeWaitSeconds?: number;
+  maxWaitingPaise?: number;
   cancellationFeePaise: number;
   platformFeePaise: number;
 };
@@ -38,10 +41,16 @@ type MoneyKey =
   | 'perMinutePaise'
   | 'minimumFarePaise'
   | 'waitingPerMinutePaise'
+  | 'maxWaitingPaise'
   | 'cancellationFeePaise'
   | 'platformFeePaise';
 type MultKey = 'nightMultiplier' | 'surgeMultiplier';
-type FareKey = MoneyKey | MultKey;
+type IntKey = 'freeWaitSeconds';
+type FareKey = MoneyKey | MultKey | IntKey;
+
+const DEFAULT_FREE_WAIT_SECONDS = 180;
+const MAX_FREE_WAIT_SECONDS = 900;
+const MAX_WAITING_PAISE_LIMIT = 50_000; // Rs 500
 
 /** The API field names stay exactly as they are; only what the admin sees changes. */
 const MONEY_FIELDS: { key: MoneyKey; label: string }[] = [
@@ -50,6 +59,7 @@ const MONEY_FIELDS: { key: MoneyKey; label: string }[] = [
   { key: 'perMinutePaise', label: 'Per Minute Rate' },
   { key: 'minimumFarePaise', label: 'Minimum Fare' },
   { key: 'waitingPerMinutePaise', label: 'Waiting Charge (per min)' },
+  { key: 'maxWaitingPaise', label: 'Max Waiting Charge (₹)' },
   { key: 'cancellationFeePaise', label: 'Cancellation Fee' },
   { key: 'platformFeePaise', label: 'Platform Fee' },
 ];
@@ -57,8 +67,9 @@ const MULT_FIELDS: { key: MultKey; label: string }[] = [
   { key: 'nightMultiplier', label: 'Night Multiplier' },
   { key: 'surgeMultiplier', label: 'Fixed Surge Multiplier' },
 ];
+const INT_FIELDS: { key: IntKey; label: string }[] = [{ key: 'freeWaitSeconds', label: 'Free Wait Time (seconds)' }];
 const LABEL: Record<FareKey, string> = Object.fromEntries(
-  [...MONEY_FIELDS, ...MULT_FIELDS].map((f) => [f.key, f.label]),
+  [...MONEY_FIELDS, ...MULT_FIELDS, ...INT_FIELDS].map((f) => [f.key, f.label]),
 ) as Record<FareKey, string>;
 const isMoneyKey = (k: FareKey): k is MoneyKey => MONEY_FIELDS.some((m) => m.key === k);
 
@@ -71,33 +82,41 @@ const DEFAULT_FARE_PAISE: Record<MoneyKey, number> = {
   perMinutePaise: 100,
   minimumFarePaise: 3000,
   waitingPerMinutePaise: 100,
+  maxWaitingPaise: 3000,
   cancellationFeePaise: 2000,
   platformFeePaise: 500,
 };
 
 /** API fare (paise) -> form (rupees). The only place paise become rupees on load. */
-function toForm(f: Pick<Fare, FareKey>): FareForm {
+function toForm(f: Omit<Fare, 'cityId' | 'serviceType' | 'version' | 'freeWaitSeconds' | 'maxWaitingPaise'> & Partial<Fare>): FareForm {
   const out = {} as FareForm;
-  for (const { key } of MONEY_FIELDS) out[key] = paiseToRupeesInput(f[key]);
+  for (const { key } of MONEY_FIELDS) out[key] = paiseToRupeesInput(f[key] ?? DEFAULT_FARE_PAISE[key]);
+  out.freeWaitSeconds = String(f.freeWaitSeconds ?? DEFAULT_FREE_WAIT_SECONDS);
   for (const { key } of MULT_FIELDS) out[key] = String(f[key]);
   return out;
 }
 
-const emptyFare: FareForm = toForm({ ...DEFAULT_FARE_PAISE, nightMultiplier: 1.2, surgeMultiplier: 1 });
+const emptyFare: FareForm = toForm({ ...DEFAULT_FARE_PAISE, nightMultiplier: 1.2, surgeMultiplier: 1, freeWaitSeconds: DEFAULT_FREE_WAIT_SECONDS });
 
 const FIELD_HINTS: Partial<Record<FareKey, string>> = {
   nightMultiplier: "Used during the city's night hours (Cities → Pricing times). 1 = no night fare.",
+  freeWaitSeconds: 'Grace period before waiting is charged. 0 to 900 seconds.',
   surgeMultiplier: 'Fixed extra for this service on top of live surge. Keep 1 normally.',
 };
 
 /** Only the money fields are validated; the multipliers behave exactly as before. */
-const fareValid = (f: FareForm) => MONEY_FIELDS.every(({ key }) => isValidRupees(f[key]));
+const freeWaitValid = (v: string) => /^\d+$/.test(v.trim()) && Number(v) <= MAX_FREE_WAIT_SECONDS;
+const moneyValid = (k: MoneyKey, v: string) =>
+  isValidRupees(v) && (k !== 'maxWaitingPaise' || rupeesToPaise(v) <= MAX_WAITING_PAISE_LIMIT);
+const fareValid = (f: FareForm) =>
+  MONEY_FIELDS.every(({ key }) => moneyValid(key, f[key])) && freeWaitValid(f.freeWaitSeconds);
 
 /** Form (rupees) -> API payload (integer paise). The only place rupees become paise on save. */
 function toPayload(f: FareForm): Record<FareKey, number> {
   const out = {} as Record<FareKey, number>;
   for (const { key } of MONEY_FIELDS) out[key] = rupeesToPaise(f[key]);
   for (const { key } of MULT_FIELDS) out[key] = Number(f[key]);
+  out.freeWaitSeconds = Number(f.freeWaitSeconds);
   return out;
 }
 
@@ -126,7 +145,8 @@ export function ServicesFaresPage() {
   );
   const [serviceType, setServiceType] = useState('bike');
   const [fare, setFare] = useState<FareForm>(emptyFare);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ total: string; waiting: string | null } | null>(null);
+  const [simWaitMin, setSimWaitMin] = useState('0');
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -183,7 +203,8 @@ export function ServicesFaresPage() {
         isMoneyKey(k) ? rupeesToPaise(fare[k]) !== rupeesToPaise(baseline[k]) : Number(fare[k]) !== Number(baseline[k]),
       )
       .map((k) => {
-        const show = (v: string) => (isMoneyKey(k) ? rupees(rupeesToPaise(v)) : `${Number(v)}×`);
+        const show = (v: string) =>
+          isMoneyKey(k) ? rupees(rupeesToPaise(v)) : k === 'freeWaitSeconds' ? `${Number(v)} s` : `${Number(v)}×`;
         return `${LABEL[k]}: ${saved ? `${show(baseline[k])} → ` : ''}${show(fare[k])}`;
       });
     return lines.length ? lines.join('\n') : 'No amounts changed.';
@@ -219,20 +240,31 @@ export function ServicesFaresPage() {
   async function runPreview(e: FormEvent) {
     e.preventDefault();
     if (!effectiveCity) return;
+    const simMin = Number(simWaitMin);
+    if (!Number.isFinite(simMin) || simMin < 0 || simMin > 240) {
+      setErr('Simulated wait must be between 0 and 240 minutes');
+      return;
+    }
+    const freeSec = freeWaitValid(fare.freeWaitSeconds) ? Number(fare.freeWaitSeconds) : 0;
+    const billableSec = Math.max(0, Math.round(simMin * 60) - freeSec);
     try {
-      const data = await adminFetch<{ breakdown: { totalPaise: number } }>('/admin/fares/preview', {
+      const data = await adminFetch<{ breakdown: { totalPaise: number; waitingPaise?: number } }>('/admin/fares/preview', {
         method: 'POST',
         body: JSON.stringify({
           cityId: effectiveCity,
           serviceType,
           distanceM: 8400,
           durationSec: 1200,
-          waitingSec: 0,
+          waitingSec: billableSec,
           isNight: false,
           applySurge: true,
         }),
       });
-      setPreview(`Preview total: ${formatInr(data.breakdown.totalPaise, { exact: true })}`);
+      const w = data.breakdown.waitingPaise;
+      setPreview({
+        total: `Preview total: ${formatInr(data.breakdown.totalPaise, { exact: true })}`,
+        waiting: typeof w === 'number' ? `Waiting charge: ${formatInr(w, { exact: true })}` : null,
+      });
     } catch (ex) {
       setErr(ex instanceof Error ? ex.message : 'Preview failed');
     }
@@ -337,7 +369,7 @@ export function ServicesFaresPage() {
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {MONEY_FIELDS.map(({ key, label }) => {
-            const bad = !isValidRupees(fare[key]);
+            const bad = !moneyValid(key, fare[key]);
             return (
               <label key={key} className="text-xs font-medium text-slate-500">
                 {label}
@@ -355,7 +387,37 @@ export function ServicesFaresPage() {
                     onChange={(e) => setFare({ ...fare, [key]: e.target.value })}
                   />
                 </span>
-                {bad ? <span className="mt-1 block font-normal text-rose-600">Enter an amount in ₹ (up to 2 decimals)</span> : null}
+                {bad ? (
+                  <span className="mt-1 block font-normal text-rose-600">
+                    {key === 'maxWaitingPaise' ? 'Enter 0 to 500 ₹ (up to 2 decimals)' : 'Enter an amount in ₹ (up to 2 decimals)'}
+                  </span>
+                ) : null}
+                {key === 'maxWaitingPaise' && !bad ? (
+                  <span className="mt-1 block font-normal text-slate-400">Cap on the total waiting charge per ride. 0 to 500 ₹.</span>
+                ) : null}
+              </label>
+            );
+          })}
+          {INT_FIELDS.map(({ key, label }) => {
+            const bad = !freeWaitValid(fare[key]);
+            return (
+              <label key={key} className="text-xs font-medium text-slate-500">
+                {label}
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  step="1"
+                  min="0"
+                  max={MAX_FREE_WAIT_SECONDS}
+                  className={`field mt-1 w-full ${bad ? 'border-rose-400' : ''}`}
+                  value={fare[key]}
+                  onChange={(e) => setFare({ ...fare, [key]: e.target.value })}
+                />
+                {bad ? (
+                  <span className="mt-1 block font-normal text-rose-600">Enter whole seconds, 0 to {MAX_FREE_WAIT_SECONDS}</span>
+                ) : FIELD_HINTS[key] ? (
+                  <span className="mt-1 block font-normal text-slate-400">{FIELD_HINTS[key]}</span>
+                ) : null}
               </label>
             );
           })}
@@ -408,11 +470,32 @@ export function ServicesFaresPage() {
           >
             Save fare rule
           </button>
+          <label className="flex items-center gap-2 text-xs font-medium text-slate-500">
+            Simulated Wait (minutes)
+            <input
+              type="number"
+              inputMode="decimal"
+              min="0"
+              max="240"
+              step="1"
+              className="field w-24"
+              value={simWaitMin}
+              onChange={(e) => setSimWaitMin(e.target.value)}
+            />
+          </label>
           <button type="button" className="btn btn-secondary" onClick={(e) => void runPreview(e)}>
             Preview (8.4 km / 20 min)
           </button>
         </div>
-        {preview ? <p className="mt-3 text-sm font-medium text-slate-700">{preview}</p> : null}
+        <p className="mt-2 text-xs text-slate-400">
+          The free wait time is subtracted from the simulated wait before charging, and the max waiting charge caps the result.
+        </p>
+        {preview ? (
+          <div className="mt-3 space-y-0.5 text-sm font-medium text-slate-700">
+            <p>{preview.total}</p>
+            {preview.waiting ? <p className="font-normal text-slate-500">{preview.waiting}</p> : null}
+          </div>
+        ) : null}
       </section>
 
       <ConfirmDialog
