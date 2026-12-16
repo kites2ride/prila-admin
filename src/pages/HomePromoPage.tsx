@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { ImagePlus, Loader2 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Card, Field, Toggle, inputCls } from '../components/formKit';
 import { adminFetch } from '../lib/adminFetch';
@@ -198,6 +199,48 @@ function diffLines(app: AppKey, before: Form, after: Form, cities: City[]): stri
 }
 
 /* ───────────── small UI pieces ───────────── */
+
+function ImageUploader({ id, url, onChange }: { id: string; url: string; onChange: (u: string) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function pick(file: File | undefined) {
+    if (!file) return;
+    setErr(null);
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) return setErr('Use a PNG, JPG or WEBP image.');
+    if (file.size > 5 * 1024 * 1024) return setErr('Image is larger than 5 MB.');
+    setBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await adminFetch<{ imageUrl: string }>('/admin/promo/upload', { method: 'POST', body: fd });
+      onChange(res.imageUrl);
+    } catch (ex) {
+      setErr(ex instanceof Error ? ex.message : 'Upload failed');
+    } finally {
+      setBusy(false);
+      if (ref.current) ref.current.value = '';
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      {url ? <img src={url} alt="Promo" className="max-h-40 rounded-lg border border-slate-200 object-cover" /> : null}
+      <input ref={ref} id={id} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(ev) => void pick(ev.target.files?.[0])} />
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn btn-secondary btn-sm min-h-10" disabled={busy} onClick={() => ref.current?.click()}>
+          {busy ? <Loader2 size={15} className="animate-spin" aria-hidden={true} /> : <ImagePlus size={15} aria-hidden={true} />}
+          {busy ? 'Uploading…' : url ? 'Replace image' : 'Choose image'}
+        </button>
+        {url && !busy ? (
+          <button type="button" className="btn btn-secondary btn-sm min-h-10" onClick={() => onChange('')}>Remove</button>
+        ) : null}
+      </div>
+      {err ? <p className="text-xs text-red-600" role="alert">{err}</p> : null}
+    </div>
+  );
+}
 
 function PromoPreview({ form, app }: { form: Form; app: AppKey }) {
   const [imgFailed, setImgFailed] = useState(false);
@@ -451,21 +494,12 @@ export function HomePromoPage() {
               />
             </Field>
             <Field
-              label="Image URL"
+              label="Image"
               htmlFor={id('image')}
               error={e.imageUrl}
-              hint="https:// only. Use a CDN-hosted image, ideally 16:9 and under 200 KB."
+              hint="PNG, JPG or WEBP, up to 5 MB. Ideally 16:9. It is resized and hosted automatically."
             >
-              <input
-                id={id('image')}
-                className={inputCls(!!e.imageUrl)}
-                value={f.imageUrl}
-                maxLength={LIMITS.url}
-                inputMode="url"
-                autoComplete="off"
-                onChange={(ev) => patch({ imageUrl: ev.target.value })}
-                placeholder="https://cdn.prila.in/promos/festival.jpg"
-              />
+              <ImageUploader id={id('image')} url={f.imageUrl} onChange={(u) => patch({ imageUrl: u })} />
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Button text" htmlFor={id('cta')} error={e.cta} counter={`${f.cta.length}/${LIMITS.cta}`}>
