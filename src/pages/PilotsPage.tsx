@@ -36,6 +36,9 @@ type PilotList = { items: PilotRow[]; page: number; limit: number; total: number
 type Wallet = {
   balancePaise: number;
   duesPaise: number;
+  disputedDuesPaise?: number;
+  pendingBalancePaise?: number;
+  maxCashDuesPaise?: number;
   lifetimeGrossPaise: number;
   lifetimeNetPaise: number;
   lifetimeCommissionPaise: number;
@@ -51,6 +54,7 @@ export function PilotsPage() {
   const [unsuspendOpen, setUnsuspendOpen] = useState(false);
   const [duesOpen, setDuesOpen] = useState(false);
   const [duesRupees, setDuesRupees] = useState('');
+  const [duesKey, setDuesKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [historyId, setHistoryId] = useState<string | null>(null);
   const isDesktop = useMediaQuery('(min-width: 1024px)');
@@ -111,7 +115,7 @@ export function PilotsPage() {
     try {
       await adminFetch(`/admin/pilots/${selectedId}/dues/settle`, {
         method: 'POST',
-        body: JSON.stringify({ amountPaise: Math.round(rupees * 100), note: 'Ops dues settle' }),
+        body: JSON.stringify({ amountPaise: Math.round(rupees * 100), note: 'Ops dues settle', idempotencyKey: duesKey }),
       });
       setDuesOpen(false);
       setDuesRupees('');
@@ -160,6 +164,14 @@ export function PilotsPage() {
                     <div className="font-semibold">{formatInr(walletQ.data?.duesPaise ?? selected.duesPaise)}</div>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3">
+                    <div className="text-xs text-slate-500">Disputed dues</div>
+                    <div className="font-semibold">{formatInr(walletQ.data?.disputedDuesPaise ?? 0)}</div>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <div className="text-xs text-slate-500">Pending balance</div>
+                    <div className="font-semibold">{formatInr(walletQ.data?.pendingBalancePaise ?? 0)}</div>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-3">
                     <div className="text-xs text-slate-500">Lifetime trips</div>
                     <div className="font-semibold">{walletQ.data?.lifetimeTrips ?? selected.lifetimeTrips}</div>
                   </div>
@@ -192,7 +204,10 @@ export function PilotsPage() {
                     type="button"
                     className="btn btn-secondary"
                     disabled={busy || (walletQ.data?.duesPaise ?? selected.duesPaise) <= 0}
-                    onClick={() => setDuesOpen(true)}
+                    onClick={() => {
+                      setDuesKey(crypto.randomUUID());
+                      setDuesOpen(true);
+                    }}
                   >
                     Settle dues
                   </button>

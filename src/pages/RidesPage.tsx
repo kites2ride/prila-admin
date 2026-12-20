@@ -102,6 +102,7 @@ export function RidesPage() {
   const [cancelReason, setCancelReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
+  const [outcome, setOutcome] = useState<'collected' | 'waived'>('collected');
   const [resolveErr, setResolveErr] = useState<string | null>(null);
   const limit = 20;
 
@@ -125,9 +126,10 @@ export function RidesPage() {
     try {
       await adminFetch(`/admin/rides/${selectedId}/payment-issue/resolve`, {
         method: 'POST',
-        body: JSON.stringify({ note: note.trim() }),
+        body: JSON.stringify({ note: note.trim(), outcome }),
       });
       setNote('');
+      setOutcome('collected');
       reload();
       detail.reload();
     } catch (e) {
@@ -403,6 +405,22 @@ export function RidesPage() {
                           value={note}
                           onChange={(e) => setNote(e.target.value)}
                         />
+                        <label className="block text-xs font-medium text-amber-900" htmlFor="resolve-outcome">
+                          Outcome
+                        </label>
+                        <select
+                          id="resolve-outcome"
+                          className="field w-full"
+                          value={outcome}
+                          onChange={(e) => setOutcome(e.target.value as 'collected' | 'waived')}
+                        >
+                          <option value="collected">Collected — cash was received</option>
+                          <option value="waived">Waived — forgive the pilot's disputed dues</option>
+                        </select>
+                        <p className="text-xs text-amber-800">
+                          Collected: the cash was recovered, so the pilot's disputed dues are cleared normally. Waived:
+                          the cash is written off and the pilot's disputed dues are forgiven.
+                        </p>
                         {resolveErr ? <p className="text-xs text-red-600">{resolveErr}</p> : null}
                         <button
                           type="button"

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { adminFetch } from '../lib/adminFetch';
+import { adminFetch, AdminApiError } from '../lib/adminFetch';
 import { setSession } from '../lib/session';
 import { navigate } from '../lib/pathRouter';
 import { AnimatedGridPattern } from '../components/fx/AnimatedGridPattern';
@@ -31,7 +31,11 @@ export function LoginPage() {
       // Let the success burst play before the shell takes over.
       window.setTimeout(() => navigate('overview'), 700);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Login failed');
+      if (err instanceof AdminApiError && err.code === 'ADMIN_LOCKED') {
+        setError('Too many failed login attempts. Try again in 15 minutes.');
+      } else {
+        setError(err instanceof Error ? err.message : 'Login failed');
+      }
       setStatus('error');
       window.setTimeout(() => setStatus('idle'), 1800);
     }
