@@ -25,6 +25,7 @@ export const NAV_GROUPS: { label: string; divider?: boolean; items: { id: RouteI
       { id: 'live-map', label: 'Live map' },
       { id: 'rides', label: 'Rides' },
       { id: 'customers', label: 'Customers' },
+      { id: 'sos', label: 'SOS alerts' },
       { id: 'kyc', label: 'KYC review' },
       { id: 'support', label: 'Support' },
     ],
@@ -68,7 +69,6 @@ export const NAV_GROUPS: { label: string; divider?: boolean; items: { id: RouteI
     label: 'Miscellaneous',
     divider: true,
     items: [
-      { id: 'sos', label: 'SOS' },
       { id: 'surge', label: 'Surge heatmap' },
       { id: 'dispatch', label: 'Dispatch' },
       { id: 'pilot-quality', label: 'Pilot quality' },

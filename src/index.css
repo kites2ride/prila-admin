@@ -443,7 +443,7 @@
 .login-brand { background: #0f172a; color: #fff; }
 :root[data-theme='dark'] .login-brand { background: #0f1011; border-right: 1px solid #23252a; }
 
-/* Logos: the dark wordmark is for dark backgrounds. */
+/* Logos: PrilaLogo renders both artworks; the white-text one shows on dark backgrounds. */
 .logo-on-dark { display: none; }
 :root[data-theme='dark'] .logo-on-light { display: none; }
 :root[data-theme='dark'] .logo-on-dark { display: inline-block; }

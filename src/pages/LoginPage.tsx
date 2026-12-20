@@ -7,6 +7,7 @@ import { BorderBeam } from '../components/fx/BorderBeam';
 import BlurText from '../components/fx/BlurText';
 import ShinyText from '../components/fx/ShinyText';
 import ParticleButton, { type ParticleButtonStatus } from '../components/fx/ParticleButton';
+import { PrilaLogo } from '../components/PrilaLogo';
 
 export function LoginPage() {
   const [email, setEmail] = useState('ops@prila.local');
@@ -48,7 +49,7 @@ export function LoginPage() {
           duration={5}
           className="!fill-white/10 !stroke-white/10 [mask-image:radial-gradient(520px_circle_at_center,white,transparent)]"
         />
-        <img src="/brand/prila-wordmark-dark.svg" alt="Prila" className="relative h-8 w-auto self-start" />
+        <PrilaLogo variant="full" tone="dark" height={176} className="relative self-start" />
         <div className="relative max-w-md">
           <h2 className="text-4xl font-semibold leading-[1.1] tracking-tight">
             <BlurText text="Every ride, every pilot, one calm control room." delay={70} animateBy="words" trigger="load" />
@@ -62,7 +63,7 @@ export function LoginPage() {
       <div className="flex items-center justify-center p-4 sm:p-8">
         <form onSubmit={onSubmit} className="prila-rise surface relative w-full max-w-sm overflow-hidden p-7">
           <BorderBeam size={120} duration={8} colorFrom="#ff2d95" colorTo="#6d28d9" />
-          <img src="/brand/prila-app-icon.svg" alt="" className="h-11 w-11 lg:hidden" />
+          <PrilaLogo variant="mark" height={44} className="lg:hidden" />
           <h1 className="mt-4 text-2xl font-semibold text-[var(--prila-ink)] lg:mt-0">Welcome back</h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-500">Sign in to the Prila admin panel.</p>
           <label className="mt-8 block text-sm font-medium text-slate-700">

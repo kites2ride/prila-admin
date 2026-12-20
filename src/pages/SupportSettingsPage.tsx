@@ -13,6 +13,8 @@ type SupportConfig = {
   customerSupportWhatsApp: string | null;
   supportHoursEn: string | null;
   supportHoursTe: string | null;
+  emergencyNumber?: string | null;
+  sosNotifyPhone?: string | null;
   updatedByAdminId?: string | null;
   updatedAt?: string | null;
 };
@@ -24,10 +26,25 @@ type Form = {
   customerWhatsApp: string;
   hoursEn: string;
   hoursTe: string;
+  emergency: string;
+  sosNotify: string;
 };
 type Errors = Partial<Record<keyof Form, string>>;
 
 const HOURS_MAX = 200;
+const DEFAULT_EMERGENCY = '112';
+
+/** Form key -> API field. Only keys whose value changed are sent (the PUT accepts partial bodies). */
+const API_FIELD: Record<keyof Form, string> = {
+  pilotPhone: 'pilotSupportPhone',
+  pilotWhatsApp: 'pilotSupportWhatsApp',
+  customerPhone: 'customerSupportPhone',
+  customerWhatsApp: 'customerSupportWhatsApp',
+  hoursEn: 'supportHoursEn',
+  hoursTe: 'supportHoursTe',
+  emergency: 'emergencyNumber',
+  sosNotify: 'sosNotifyPhone',
+};
 
 const fromServer = (c: SupportConfig): Form => ({
   pilotPhone: c.pilotSupportPhone ?? '',
@@ -36,6 +53,8 @@ const fromServer = (c: SupportConfig): Form => ({
   customerWhatsApp: c.customerSupportWhatsApp ?? '',
   hoursEn: c.supportHoursEn ?? '',
   hoursTe: c.supportHoursTe ?? '',
+  emergency: c.emergencyNumber?.trim() || DEFAULT_EMERGENCY,
+  sosNotify: c.sosNotifyPhone ?? '',
 });
 
 /** Indian mobile: optional +91 / 91 / 0 prefix, then 10 digits starting 6-9. Spaces, dashes ignored. */
@@ -45,6 +64,13 @@ export function normalizeIndianPhone(raw: string): string | null {
   return m ? `+91${m[1]}` : null;
 }
 
+/** Emergency number: plain digits, 3-15 (e.g. 112). Empty falls back to 112 on save. */
+const emergencyError = (v: string): string | undefined => {
+  const t = v.replace(/[\s-]/g, '');
+  if (!t) return undefined;
+  return /^\d{3,15}$/.test(t) ? undefined : 'Digits only, 3 to 15 digits (e.g. 112)';
+};
+
 const phoneError = (v: string): string | undefined =>
   !v.trim() || normalizeIndianPhone(v) ? undefined : 'Enter a valid Indian number, e.g. +91 98765 43210';
 
@@ -53,13 +79,19 @@ const sameNumber = (a: string, b: string) => {
   return x !== null && x === normalizeIndianPhone(b);
 };
 
-function validate(f: Form): Errors {
+/** The API rejects blank phone numbers, so a number that was edited must not be left empty. */
+const requiredIfChanged = (k: keyof Form, f: Form, base: Form): string | undefined =>
+  f[k].trim() === '' && f[k] !== base[k] ? 'Required — the API does not accept an empty number' : undefined;
+
+function validate(f: Form, base: Form): Errors {
   const e: Errors = {};
   if (!f.pilotPhone.trim()) e.pilotPhone = 'Required — shown on the Pilot login Help sheet';
   else e.pilotPhone = phoneError(f.pilotPhone);
-  e.pilotWhatsApp = phoneError(f.pilotWhatsApp);
-  e.customerPhone = phoneError(f.customerPhone);
-  e.customerWhatsApp = phoneError(f.customerWhatsApp);
+  e.pilotWhatsApp = requiredIfChanged('pilotWhatsApp', f, base) ?? phoneError(f.pilotWhatsApp);
+  e.customerPhone = requiredIfChanged('customerPhone', f, base) ?? phoneError(f.customerPhone);
+  e.customerWhatsApp = requiredIfChanged('customerWhatsApp', f, base) ?? phoneError(f.customerWhatsApp);
+  e.emergency = emergencyError(f.emergency);
+  e.sosNotify = phoneError(f.sosNotify);
   if (f.hoursEn.length > HOURS_MAX) e.hoursEn = `Max ${HOURS_MAX} characters`;
   if (f.hoursTe.length > HOURS_MAX) e.hoursTe = `Max ${HOURS_MAX} characters`;
   return Object.fromEntries(Object.entries(e).filter(([, v]) => v)) as Errors;
@@ -67,6 +99,23 @@ function validate(f: Form): Errors {
 
 const orNull = (s: string) => (s.trim() ? s.trim() : null);
 const phoneOrNull = (s: string) => (s.trim() ? normalizeIndianPhone(s) ?? s.trim() : null);
+
+/** Wire value for one form field. Phones are normalised to +91…; emergency empty -> 112; SOS ops number empty -> "". */
+function wireValue(k: keyof Form, f: Form): string | null {
+  switch (k) {
+    case 'pilotPhone':
+    case 'pilotWhatsApp':
+    case 'customerPhone':
+    case 'customerWhatsApp':
+      return phoneOrNull(f[k]);
+    case 'sosNotify':
+      return phoneOrNull(f.sosNotify) ?? '';
+    case 'emergency':
+      return f.emergency.replace(/[\s-]/g, '') || DEFAULT_EMERGENCY;
+    default:
+      return orNull(f[k]);
+  }
+}
 
 function fmtTime(iso?: string | null): string {
   if (!iso) return '';
@@ -129,7 +178,7 @@ export function SupportSettingsPage() {
     );
   }
 
-  const errors = validate(form);
+  const errors = validate(form, saved);
   const shown: Errors = touched ? errors : {};
   const id = (n: string) => `${uid}-${n}`;
 
@@ -168,21 +217,23 @@ export function SupportSettingsPage() {
     setSaving(true);
     try {
       const f = form!;
+      const base = saved!;
+      const body: Record<string, string | null> = {};
+      for (const k of Object.keys(API_FIELD) as (keyof Form)[]) {
+        if (f[k] !== base[k]) body[API_FIELD[k]] = wireValue(k, f);
+      }
+      if (Object.keys(body).length === 0) {
+        setSaving(false);
+        return;
+      }
       const res = await adminFetch<SupportConfig>('/admin/settings/support', {
         method: 'PUT',
-        body: JSON.stringify({
-          pilotSupportPhone: phoneOrNull(f.pilotPhone),
-          pilotSupportWhatsApp: phoneOrNull(f.pilotWhatsApp),
-          customerSupportPhone: phoneOrNull(f.customerPhone),
-          customerSupportWhatsApp: phoneOrNull(f.customerWhatsApp),
-          supportHoursEn: orNull(f.hoursEn),
-          supportHoursTe: orNull(f.hoursTe),
-        }),
+        body: JSON.stringify(body),
       });
       apply(res);
       setTouched(false);
       const when = fmtTime(res.updatedAt) || fmtTime(new Date().toISOString());
-      const m = `Support settings saved. Last updated ${when}.`;
+      const m = `Support & emergency contacts saved. Last updated ${when}.`;
       setBanner(m);
       toast(m, 'success');
     } catch (ex) {
@@ -202,6 +253,8 @@ export function SupportSettingsPage() {
       customerSupportWhatsApp: saved!.customerWhatsApp,
       supportHoursEn: saved!.hoursEn,
       supportHoursTe: saved!.hoursTe,
+      emergencyNumber: saved!.emergency,
+      sosNotifyPhone: saved!.sosNotify,
       updatedAt,
     });
     setTouched(false);
@@ -255,8 +308,11 @@ export function SupportSettingsPage() {
         </Field>
       </Card>
 
-      <Card title="Customer support" subtitle="Shown in the Customer app help screens.">
-        <Field label="Customer Helpline Phone Number" htmlFor={id('cp')} error={shown.customerPhone}>
+      <Card
+        title="Support & Emergency Contacts"
+        subtitle="Shown in the Customer app Help sheet (also before sign-in) and the SOS screen. Managed only from here."
+      >
+        <Field label="Support Call Number" htmlFor={id('cp')} error={shown.customerPhone}>
           <div className="mb-2 flex items-center gap-2">
             <Toggle checked={custSame} onChange={toggleCust} label="Same as Pilot helpline" />
             <span className="text-sm text-slate-600">Same as Pilot helpline</span>
@@ -273,7 +329,7 @@ export function SupportSettingsPage() {
             onChange={(e) => patch({ customerPhone: e.target.value })}
           />
         </Field>
-        <Field label="Customer WhatsApp Support Number" htmlFor={id('cw')} error={shown.customerWhatsApp}>
+        <Field label="WhatsApp Support Number" htmlFor={id('cw')} error={shown.customerWhatsApp}>
           <input
             id={id('cw')}
             type="tel"
@@ -283,6 +339,40 @@ export function SupportSettingsPage() {
             className={inputCls(!!shown.customerWhatsApp)}
             value={form.customerWhatsApp}
             onChange={(e) => patch({ customerWhatsApp: e.target.value })}
+          />
+        </Field>
+        <Field
+          label="Emergency SOS Number"
+          htmlFor={id('em')}
+          error={shown.emergency}
+          hint="India / Telangana unified emergency number: 112"
+        >
+          <input
+            id={id('em')}
+            type="tel"
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder="112"
+            className={inputCls(!!shown.emergency)}
+            value={form.emergency}
+            onChange={(e) => patch({ emergency: e.target.value })}
+          />
+        </Field>
+        <Field
+          label="SOS Ops Alert Number (optional)"
+          htmlFor={id('sn')}
+          error={shown.sosNotify}
+          hint="Saved for future SMS alerts (real-time Admin banner and push alerts are active now)"
+        >
+          <input
+            id={id('sn')}
+            type="tel"
+            inputMode="tel"
+            autoComplete="off"
+            placeholder="+91 98765 43210"
+            className={inputCls(!!shown.sosNotify)}
+            value={form.sosNotify}
+            onChange={(e) => patch({ sosNotify: e.target.value })}
           />
         </Field>
       </Card>

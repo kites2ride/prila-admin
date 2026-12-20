@@ -1,9 +1,10 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Copy, ImagePlus, Loader2, Plus } from 'lucide-react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { Plus } from 'lucide-react';
+import { BannerImageUploader } from '../components/BannerImageUploader';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Field, Toggle, inputCls } from '../components/formKit';
 import { Badge, EmptyState, PageHeader } from '../components/ui';
-import { AdminApiError, adminFetch } from '../lib/adminFetch';
+import { adminFetch } from '../lib/adminFetch';
 import { formatDateTime, formatNumber } from '../lib/format';
 import { toast } from '../lib/toast';
 import { useAdminQuery } from '../lib/useAdminQuery';
@@ -30,7 +31,6 @@ type Ad = {
   clicksCount: number;
 };
 type CityRow = { name: string; slug: string };
-type UploadResult = { imageUrl: string; aspectRatio: Ratio; width: number; height: number };
 
 const SLOTS: { id: Slot; label: string; short: string; ratio: Ratio; example: string }[] = [
   { id: 'BOOKING_SEARCHING', label: 'Searching for Pilot (Booking)', short: 'Booking Searching', ratio: '16:5', example: '1280 × 400' },
@@ -39,10 +39,7 @@ const SLOTS: { id: Slot; label: string; short: string; ratio: Ratio; example: st
   { id: 'POST_RIDE', label: 'Post-Ride Summary', short: 'Post-Ride', ratio: '16:9', example: '1280 × 720' },
 ];
 const slotInfo = (s: Slot) => SLOTS.find((x) => x.id === s)!;
-const RATIO_VALUE: Record<Ratio, number> = { '16:5': 16 / 5, '16:9': 16 / 9 };
 const CSS_RATIO: Record<Ratio, string> = { '16:5': '16 / 5', '16:9': '16 / 9' };
-const TOLERANCE = 0.03;
-const MAX_BYTES = 5 * 1024 * 1024;
 
 const IN_APP_PRESETS = [
   { value: '/coupons', label: 'Coupons' },
@@ -368,111 +365,6 @@ function parseWhatsapp(v: string | null): { phone: string; message: string } {
   return { phone: v, message: '' };
 }
 
-/** Reads the image's natural size in the browser so a wrong ratio is caught before any upload. */
-function readSize(file: File): Promise<{ w: number; h: number }> {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      resolve({ w: img.naturalWidth, h: img.naturalHeight });
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error('Could not read this image'));
-    };
-    img.src = url;
-  });
-}
-
-function Uploader({
-  label, required, slot, url, onChange,
-}: {
-  label: string; required?: boolean; slot: Slot; url: string; onChange: (u: string) => void;
-}) {
-  const uid = useId();
-  const info = slotInfo(slot);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-
-  async function pick(file: File | undefined) {
-    if (!file) return;
-    setErr(null);
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) return setErr('Use a PNG, JPG or WEBP image.');
-    if (file.size > MAX_BYTES) return setErr('Image is larger than 5 MB.');
-    try {
-      const { w, h } = await readSize(file);
-      const want = RATIO_VALUE[info.ratio];
-      if (Math.abs(w / h - want) / want > TOLERANCE) {
-        return setErr(`This image is ${w} × ${h} px. ${info.label} needs ratio ${info.ratio} (e.g. ${info.example} px, ±3%).`);
-      }
-    } catch (ex) {
-      return setErr(ex instanceof Error ? ex.message : 'Could not read this image');
-    }
-    setUploading(true);
-    try {
-      const fd = new FormData();
-      fd.append('slot', slot); // before the file so the server sees it first
-      fd.append('file', file);
-      const res = await adminFetch<UploadResult>('/admin/ads/upload', { method: 'POST', body: fd });
-      onChange(res.imageUrl);
-    } catch (ex) {
-      setErr(ex instanceof AdminApiError || ex instanceof Error ? ex.message : 'Upload failed');
-    } finally {
-      setUploading(false);
-      if (fileRef.current) fileRef.current.value = '';
-    }
-  }
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(url);
-      toast('Image URL copied');
-    } catch {
-      toast('Could not copy', 'danger');
-    }
-  }
-
-  return (
-    <div className="space-y-2">
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="text-sm font-medium text-slate-700">{label}{required ? ' *' : ' (optional)'}</span>
-        <span className="badge font-mono">{info.ratio}</span>
-      </div>
-      <div className="relative max-w-md">
-        <Thumb ratio={info.ratio} url={url || null} className="w-full" />
-        {!url && !uploading ? (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-400">
-            Preview · {info.ratio}
-          </div>
-        ) : null}
-        {uploading ? (
-          <div className="absolute inset-0 flex items-center justify-center gap-2 rounded-lg bg-white/70 text-sm text-slate-700" role="status">
-            <Loader2 size={18} className="animate-spin" aria-hidden={true} /> Uploading…
-          </div>
-        ) : null}
-      </div>
-      <input ref={fileRef} id={uid} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => void pick(e.target.files?.[0])} />
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn btn-secondary btn-sm min-h-10" disabled={uploading} onClick={() => fileRef.current?.click()}>
-          <ImagePlus size={15} aria-hidden={true} /> {url ? 'Replace image' : 'Choose image'}
-        </button>
-        {url && !required ? (
-          <button type="button" className="btn btn-secondary btn-sm min-h-10" disabled={uploading} onClick={() => onChange('')}>Remove</button>
-        ) : null}
-      </div>
-      {url ? (
-        <div className="flex max-w-md items-center gap-2">
-          <input readOnly aria-label={`${label} hosted URL`} className={`${inputCls()} text-xs`} value={url} onFocus={(e) => e.currentTarget.select()} />
-          <button type="button" className="btn btn-secondary btn-sm min-h-10" aria-label="Copy URL" onClick={() => void copy()}><Copy size={15} aria-hidden={true} /></button>
-        </div>
-      ) : null}
-      {err ? <p className="text-xs text-red-600" role="alert">{err}</p> : null}
-    </div>
-  );
-}
-
 function AdModal({ ad, onClose, onSaved }: { ad: Ad | null; onClose: () => void; onSaved: () => void }) {
   const uid = useId();
   const cities = useAdminQuery<{ items: CityRow[] }>('/admin/cities');
@@ -499,12 +391,7 @@ function AdModal({ ad, onClose, onSaved }: { ad: Ad | null; onClose: () => void;
   const info = slotInfo(slot);
 
   function changeSlot(next: Slot) {
-    const nextInfo = slotInfo(next);
-    if (nextInfo.ratio !== info.ratio && (imgEn || imgTe)) {
-      setImgEn('');
-      setImgTe('');
-      toast(`Images removed: ${info.ratio} banners can't be used for a ${nextInfo.ratio} slot. Upload new ones.`, 'info');
-    }
+    // Banner pickers re-frame their images for the new ratio themselves.
     setSlot(next);
   }
 
@@ -527,6 +414,8 @@ function AdModal({ ad, onClose, onSaved }: { ad: Ad | null; onClose: () => void;
   }
 
   const prio = Number(priority);
+  const startMs = startAt && !Number.isNaN(new Date(startAt).getTime()) ? new Date(startAt).getTime() : null;
+  const endMs = endAt && !Number.isNaN(new Date(endAt).getTime()) ? new Date(endAt).getTime() : null;
   const errors = {
     title: title.trim() ? '' : 'Required',
     advertiser: advertiser.trim() ? '' : 'Required',
@@ -536,7 +425,7 @@ function AdModal({ ad, onClose, onSaved }: { ad: Ad | null; onClose: () => void;
       ctaType === 'WEB_URL' && !/^https:\/\/\S+$/i.test(url.trim()) ? 'Enter an https:// link'
       : (ctaType === 'CALL' || ctaType === 'WHATSAPP') && phone.replace(/\D/g, '').length < 8 ? 'Enter a valid phone number'
       : '',
-    dates: startAt && endAt && new Date(endAt) <= new Date(startAt) ? 'End must be after start' : '',
+    dates: startMs !== null && endMs !== null && endMs <= startMs ? 'End date must be after start date' : '',
   };
   const valid = Object.values(errors).every((e) => !e);
 
@@ -544,6 +433,16 @@ function AdModal({ ad, onClose, onSaved }: { ad: Ad | null; onClose: () => void;
     if (!valid) return;
     setSaving(true);
     setErr(null);
+    // Schedule keys: omitted when blank/unchanged; null only when a saved date was cleared on edit; ISO otherwise.
+    const initialStart = toLocalInput(ad?.startAt ?? null);
+    const initialEnd = toLocalInput(ad?.endAt ?? null);
+    const schedule: { startAt?: string | null; endAt?: string | null } = {};
+    if (startMs !== null) {
+      if (!ad || startAt !== initialStart) schedule.startAt = new Date(startMs).toISOString();
+    } else if (ad && initialStart) schedule.startAt = null;
+    if (endMs !== null) {
+      if (!ad || endAt !== initialEnd) schedule.endAt = new Date(endMs).toISOString();
+    } else if (ad && initialEnd) schedule.endAt = null;
     const body = {
       title: title.trim(),
       advertiserName: advertiser.trim(),
@@ -555,8 +454,7 @@ function AdModal({ ad, onClose, onSaved }: { ad: Ad | null; onClose: () => void;
       targetDistricts: districts,
       priority: prio,
       isActive,
-      startAt: startAt ? new Date(startAt).toISOString() : null,
-      endAt: endAt ? new Date(endAt).toISOString() : null,
+      ...schedule,
     };
     try {
       await adminFetch(ad ? `/admin/ads/${ad.id}` : '/admin/ads', { method: ad ? 'PATCH' : 'POST', body: JSON.stringify(body) });
@@ -613,9 +511,9 @@ function AdModal({ ad, onClose, onSaved }: { ad: Ad | null; onClose: () => void;
 
         <section className="space-y-4">
           <h3 className={section}>Banner images</h3>
-          <p className="text-xs text-slate-500">Required Ratio: {info.ratio} (e.g., {info.example} px). Images are compressed to WebP on upload.</p>
-          <Uploader label="English banner" required slot={slot} url={imgEn} onChange={setImgEn} />
-          <Uploader label="Telugu banner" slot={slot} url={imgTe} onChange={setImgTe} />
+          <p className="text-xs text-slate-500">Required Ratio: {info.ratio} (e.g., {info.example} px). Any image is auto-fitted to this ratio (crop or fit) and compressed to WebP on upload.</p>
+          <BannerImageUploader label="English banner" required slot={slot} ratio={info.ratio} url={imgEn} onChange={setImgEn} />
+          <BannerImageUploader label="Telugu banner" slot={slot} ratio={info.ratio} url={imgTe} onChange={setImgTe} />
         </section>
 
         <section className="space-y-3">
@@ -672,7 +570,7 @@ function AdModal({ ad, onClose, onSaved }: { ad: Ad | null; onClose: () => void;
                 ))}
               {cities.loading ? <span className="text-xs text-slate-500">Loading districts…</span> : null}
             </div>
-            <p className="mt-1 text-xs text-slate-500">Nothing selected = shown in every district.</p>
+            <p className="mt-1 text-xs text-slate-500">Shown in all districts unless specific districts are selected.</p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Start (optional)" htmlFor={`${uid}-s`}>

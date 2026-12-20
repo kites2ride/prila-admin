@@ -3,11 +3,14 @@ import { Menu, Minus, Plus, Search, X } from 'lucide-react';
 import { navigate, type RouteId } from '../lib/pathRouter';
 import { ProfileMenu } from './ProfileMenu';
 import { useKycPending } from '../lib/kycAlerts';
+import { useSosMonitor, useSosState } from '../lib/sosAlerts';
+import { SosBanner } from './SosBanner';
 import { NAV_GROUPS, iconFor } from '../lib/nav';
 import { CommandPalette } from './CommandPalette';
 import { Toaster } from './Toaster';
 import { PINNED_NAV_KEY } from '../lib/session';
 import { AmbientGrid } from './AmbientGrid';
+import { PrilaLogo } from './PrilaLogo';
 import { useMediaQuery } from '../lib/useMediaQuery';
 
 type Props = {
@@ -37,6 +40,8 @@ function loadPinned(): Record<string, boolean> {
 
 export function Shell({ route, children }: Props) {
   const kycPending = useKycPending();
+  useSosMonitor();
+  const sosOpen = useSosState().openCount;
   // pinned = held open by the admin (+ / −). peek = open only while the pointer is over the group.
   const [pinned, setPinned] = useState<Record<string, boolean>>(loadPinned);
   const [peek, setPeek] = useState<Record<string, boolean>>({});
@@ -116,8 +121,7 @@ export function Shell({ route, children }: Props) {
 
   const brand = (
     <>
-      <img src="/brand/prila-wordmark-light.svg" alt="Prila" className="logo-on-light h-7 w-auto" />
-      <img src="/brand/prila-wordmark-dark.svg" alt="Prila" className="logo-on-dark h-7 w-auto" />
+      <PrilaLogo variant="compact" height={28} />
       <span className="rounded-md bg-[var(--prila-purple-soft)] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--prila-purple)]">
         Ops
       </span>
@@ -208,6 +212,14 @@ export function Shell({ route, children }: Props) {
                             {kycPending > 99 ? '99+' : kycPending}
                           </span>
                         ) : null}
+                        {item.id === 'sos' && sosOpen ? (
+                          <span
+                            className="min-w-5 rounded-full bg-red-600 px-1.5 text-center text-[11px] font-semibold leading-5 text-white"
+                            aria-label={`${sosOpen} open SOS alerts`}
+                          >
+                            {sosOpen > 99 ? '99+' : sosOpen}
+                          </span>
+                        ) : null}
                       </span>
                     </button>
                   );
@@ -292,7 +304,9 @@ export function Shell({ route, children }: Props) {
       <Toaster />
       <div className="relative min-w-0">
         <AmbientGrid />
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-[var(--prila-border)] bg-[var(--prila-bg)]/90 px-2 backdrop-blur sm:px-4 md:px-8 lg:justify-end">
+        <div className="sticky top-0 z-30">
+        <SosBanner />
+        <header className="flex h-14 items-center justify-between gap-2 border-b border-[var(--prila-border)] bg-[var(--prila-bg)]/90 px-2 backdrop-blur sm:px-4 md:px-8 lg:justify-end">
           <div className="flex min-w-0 items-center gap-1 lg:hidden">
             <button
               ref={menuBtn}
@@ -319,6 +333,7 @@ export function Shell({ route, children }: Props) {
             <ProfileMenu />
           </div>
         </header>
+        </div>
         <main id="main" className="relative min-w-0 p-4 md:p-8">
           <div className="mx-auto max-w-[1400px]">{children}</div>
         </main>
