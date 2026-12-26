@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ListPage } from '../components/ListPage';
 import { StatusBadge, statusLabel } from '../components/ui';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { RideChatLog } from '../components/RideChatLog';
 import { adminFetch, AdminApiError } from '../lib/adminFetch';
 import { useAdminQuery } from '../lib/useAdminQuery';
 import { useStickyState } from '../lib/useStickyState';
@@ -483,6 +484,7 @@ export function RidesPage() {
                     ))}
                   </ol>
                 </div>
+                <RideChatLog rideId={detail.data.id} />
                 {!TERMINAL.includes(detail.data.status) ? (
                   <button
                     type="button"

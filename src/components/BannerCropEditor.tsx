@@ -202,8 +202,23 @@ export function BannerCropEditor({ image, imageUrl, ratio, initial, onApply, onC
               className="pointer-events-none absolute rounded-md border border-dashed border-white/80"
               style={{ inset: '6% 3.5%' }}
             />
+            {/* Where the app's "Sponsored" tag sits (top-right, 6dp in, on a ~328dp-wide banner): keep key text out from under it. */}
+            {frameW > 0 ? (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute rounded-full border border-white/50 bg-white/60 font-medium leading-none text-slate-600"
+                style={{
+                  top: (6 * frameW) / 328,
+                  right: (6 * frameW) / 328,
+                  fontSize: (11 * frameW) / 328,
+                  padding: `${(3 * frameW) / 328}px ${(6 * frameW) / 328}px`,
+                }}
+              >
+                Sponsored
+              </span>
+            ) : null}
           </div>
-          <p className="text-center text-xs text-slate-500">Dashed line = text-safe margin (rounded corners in the app). <span className="font-mono">{badge || '…'}</span></p>
+          <p className="text-center text-xs text-slate-500">Dashed line = text-safe margin (rounded corners in the app). Keep text clear of the “Sponsored” tag. <span className="font-mono">{badge || '…'}</span></p>
 
           {mode === 'fill' ? (
             <div className="flex flex-wrap items-center gap-3">

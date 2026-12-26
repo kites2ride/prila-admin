@@ -58,6 +58,9 @@ const FREQUENCY_LABEL: Record<Frequency, string> = {
   weekly: 'Once a week',
   once: 'Once per user',
 };
+/** Flip to true once prila-pilot-app renders the Home promo. Until then the Pilot tab is locked. */
+const PILOT_PROMO_SUPPORTED = false;
+
 const AUDIENCE_LABEL: Record<Audience, string> = {
   all: 'Everyone',
   new: 'New users only',
@@ -325,7 +328,7 @@ function PromoPreview({ form, app }: { form: Form; app: AppKey }) {
                 referrerPolicy="no-referrer"
                 loading="lazy"
                 onError={() => setImgFailed(true)}
-                className="h-32 w-full object-cover"
+                className="aspect-video w-full object-cover"
               />
             ) : null}
             <div className="space-y-1 p-3">
@@ -485,12 +488,19 @@ export function HomePromoPage() {
               type="button"
               role="tab"
               aria-selected={which === a}
+              // The pilot app has no Home promo yet: the tab stays visible but locked so nobody configures one
+              // expecting pilots to see it. Saved pilot data is left untouched (sent back as-is on save).
+              disabled={a === 'pilot' && !PILOT_PROMO_SUPPORTED}
+              title={a === 'pilot' && !PILOT_PROMO_SUPPORTED ? 'Coming soon — Pilot app support pending' : undefined}
               onClick={() => setWhich(a)}
-              className={`flex items-center gap-1.5 rounded-full px-4 py-1.5 capitalize ${
+              className={`flex items-center gap-1.5 rounded-full px-4 py-1.5 capitalize disabled:cursor-not-allowed disabled:opacity-60 ${
                 which === a ? 'bg-[var(--prila-ink)] text-white shadow-sm' : 'text-slate-600'
               }`}
             >
               {a}
+              {a === 'pilot' && !PILOT_PROMO_SUPPORTED ? (
+                <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium normal-case text-slate-500">Coming soon</span>
+              ) : null}
               {form[a].enabled ? (
                 <span className={`h-2 w-2 rounded-full ${which === a ? 'bg-emerald-300' : 'bg-emerald-500'}`} title="Live" />
               ) : null}
@@ -551,7 +561,7 @@ export function HomePromoPage() {
               label="Image"
               htmlFor={id('image')}
               error={e.imageUrl}
-              hint="PNG, JPG or WEBP, up to 5 MB. Ideally 16:9. It is resized and hosted automatically."
+              hint="PNG, JPG or WEBP, up to 5 MB. The app shows it at 16:9, cropped to fill (never stretched), so use 16:9 and keep text away from the edges. It is resized and hosted automatically."
             >
               <ImageUploader id={id('image')} url={f.imageUrl} onChange={(u) => patch({ imageUrl: u })} />
             </Field>
@@ -572,7 +582,11 @@ export function HomePromoPage() {
 
           <Card title="Targeting">
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Show how often" htmlFor={id('freq')}>
+              <Field
+                label="Show how often"
+                htmlFor={id('freq')}
+                hint="Riders can close the promo with ×. Once: gone for good after × or the button. Daily / weekly: back 24 h / 7 days after ×. Every app open: back on the next open. Editing the promo shows it again to everyone."
+              >
                 <select
                   id={id('freq')}
                   className={inputCls()}

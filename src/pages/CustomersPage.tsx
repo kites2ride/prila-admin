@@ -5,6 +5,7 @@ import { ListPage } from '../components/ListPage';
 import { Avatar, StatusBadge } from '../components/ui';
 import { CustomerRideHistoryModal } from '../components/CustomerRideHistoryModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { RestoreDeletedAccount } from '../components/RestoreDeletedAccount';
 import { adminFetch } from '../lib/adminFetch';
 import { useAdminQuery } from '../lib/useAdminQuery';
 
@@ -279,6 +280,9 @@ export function CustomersPage() {
       <SlideOver open={!isDesktop && !!selected} title={selected?.name || selected?.phone || 'Customer'} onClose={() => setSelectedId(null)}>
         {detail}
       </SlideOver>
+      <div className="mt-4">
+        <RestoreDeletedAccount />
+      </div>
       {historyOf ? <CustomerRideHistoryModal customer={historyOf} onClose={() => setHistoryId(null)} /> : null}
     </ListPage>
   );

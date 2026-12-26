@@ -4,6 +4,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { adminFetch, AdminApiError } from '../lib/adminFetch';
 import { formatRelative } from '../lib/format';
 import { useAdminQuery } from '../lib/useAdminQuery';
+import { INSECURE_DOC_LABEL, safeDocUrl } from '../lib/safeDocUrl';
 
 export const STUDENT_CHANGED_EVENT = 'prila:student-ids-changed';
 
@@ -80,20 +81,25 @@ export function Lightbox({ src, label, onClose }: { src: string; label: string; 
         </div>
       </div>
       <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto">
+        {safeDocUrl(src) ? (
         <img
-          src={src}
+          src={safeDocUrl(src)!}
           alt={label}
           onClick={(e) => e.stopPropagation()}
           style={{ transform: `rotate(${deg}deg)` }}
           className="max-h-[85vh] max-w-full object-contain transition-transform duration-200"
         />
+        ) : (
+          <span className="text-sm font-medium text-red-300" role="alert">{INSECURE_DOC_LABEL}</span>
+        )}
       </div>
     </div>
   );
 }
 
-function IdPhoto({ title, url, onZoom }: { title: string; url: string | null; onZoom: () => void }) {
+function IdPhoto({ title, url: raw, onZoom }: { title: string; url: string | null; onZoom: () => void }) {
   const [deg, setDeg] = useState(0);
+  const url = safeDocUrl(raw);
   return (
     <figure className="overflow-hidden rounded-xl border border-[var(--prila-border)]">
       <button
@@ -111,6 +117,8 @@ function IdPhoto({ title, url, onZoom }: { title: string; url: string | null; on
             style={{ transform: `rotate(${deg}deg)` }}
             className={`transition-transform duration-200 ${deg % 180 ? 'max-h-full w-auto' : 'h-full w-full'} object-contain`}
           />
+        ) : raw ? (
+          <span className="px-2 text-xs font-medium text-red-600" role="alert">{INSECURE_DOC_LABEL}</span>
         ) : (
           <span className="text-xs text-[var(--prila-muted)]">No photo</span>
         )}
@@ -356,11 +364,16 @@ export function StudentIdsView() {
                     <button
                       type="button"
                       className="flex h-10 w-14 cursor-zoom-in items-center justify-center overflow-hidden rounded-md border border-[var(--prila-border)] bg-slate-100"
-                      disabled={!r.studentIdFrontUrl}
+                      disabled={!safeDocUrl(r.studentIdFrontUrl)}
                       aria-label={`Zoom ID card of ${r.fullName ?? r.phone}`}
-                      onClick={() => r.studentIdFrontUrl && setZoom({ src: r.studentIdFrontUrl, label: `ID card — ${r.fullName ?? r.phone}` })}
+                      title={r.studentIdFrontUrl && !safeDocUrl(r.studentIdFrontUrl) ? INSECURE_DOC_LABEL : undefined}
+                      onClick={() => safeDocUrl(r.studentIdFrontUrl) && setZoom({ src: safeDocUrl(r.studentIdFrontUrl)!, label: `ID card — ${r.fullName ?? r.phone}` })}
                     >
-                      {r.studentIdFrontUrl ? <img src={r.studentIdFrontUrl} alt="" loading="lazy" className="h-full w-full object-cover" /> : null}
+                      {safeDocUrl(r.studentIdFrontUrl) ? (
+                        <img src={safeDocUrl(r.studentIdFrontUrl)!} alt="" loading="lazy" className="h-full w-full object-cover" />
+                      ) : r.studentIdFrontUrl ? (
+                        <span className="text-[10px] font-semibold text-red-600">Blocked</span>
+                      ) : null}
                     </button>
                   </td>
                   <td className="px-4 py-3 font-semibold">{r.fullName ?? 'No name'}</td>
@@ -398,12 +411,12 @@ export function StudentIdsView() {
               <IdPhoto
                 title="Front"
                 url={row.studentIdFrontUrl}
-                onZoom={() => row.studentIdFrontUrl && setZoom({ src: row.studentIdFrontUrl, label: 'Front of ID' })}
+                onZoom={() => safeDocUrl(row.studentIdFrontUrl) && setZoom({ src: safeDocUrl(row.studentIdFrontUrl)!, label: 'Front of ID' })}
               />
               <IdPhoto
                 title="Back"
                 url={row.studentIdBackUrl}
-                onZoom={() => row.studentIdBackUrl && setZoom({ src: row.studentIdBackUrl, label: 'Back of ID' })}
+                onZoom={() => safeDocUrl(row.studentIdBackUrl) && setZoom({ src: safeDocUrl(row.studentIdBackUrl)!, label: 'Back of ID' })}
               />
             </div>
 

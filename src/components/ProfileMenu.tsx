@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, LogOut, Settings, User } from 'lucide-react';
-import { clearSession, displayNameFromEmail, getEmail } from '../lib/session';
+import { displayNameFromEmail, getEmail } from '../lib/session';
+import { logout } from '../lib/logout';
 import { navigate, type RouteId } from '../lib/pathRouter';
 
 /**
@@ -69,10 +70,13 @@ export function ProfileMenu() {
     navigate(route);
   }
 
-  function logout() {
-    setOpen(false);
-    clearSession();
-    navigate('login');
+  const [signingOut, setSigningOut] = useState(false);
+
+  function onLogout() {
+    if (signingOut) return;
+    setSigningOut(true);
+    // Shell unmounts after navigation, so no state reset needed on success.
+    void logout().catch(() => setSigningOut(false));
   }
 
   const itemCls =
@@ -161,10 +165,12 @@ export function ProfileMenu() {
             type="button"
             role="menuitem"
             className={`${itemCls} !text-rose-600 hover:!bg-rose-50 focus-visible:!bg-rose-50`}
-            onClick={logout}
+            onClick={onLogout}
+            disabled={signingOut}
+            aria-busy={signingOut}
           >
             <LogOut size={16} strokeWidth={1.85} aria-hidden={true} />
-            Log out
+            {signingOut ? 'Logging out…' : 'Log out'}
           </button>
         </div>
       ) : null}

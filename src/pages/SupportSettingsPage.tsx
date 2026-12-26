@@ -11,6 +11,7 @@ type SupportConfig = {
   pilotSupportWhatsApp: string | null;
   customerSupportPhone: string | null;
   customerSupportWhatsApp: string | null;
+  customerSupportEmail?: string | null;
   supportHoursEn: string | null;
   supportHoursTe: string | null;
   emergencyNumber?: string | null;
@@ -24,6 +25,7 @@ type Form = {
   pilotWhatsApp: string;
   customerPhone: string;
   customerWhatsApp: string;
+  customerEmail: string;
   hoursEn: string;
   hoursTe: string;
   emergency: string;
@@ -40,6 +42,7 @@ const API_FIELD: Record<keyof Form, string> = {
   pilotWhatsApp: 'pilotSupportWhatsApp',
   customerPhone: 'customerSupportPhone',
   customerWhatsApp: 'customerSupportWhatsApp',
+  customerEmail: 'customerSupportEmail',
   hoursEn: 'supportHoursEn',
   hoursTe: 'supportHoursTe',
   emergency: 'emergencyNumber',
@@ -51,6 +54,7 @@ const fromServer = (c: SupportConfig): Form => ({
   pilotWhatsApp: c.pilotSupportWhatsApp ?? '',
   customerPhone: c.customerSupportPhone ?? '',
   customerWhatsApp: c.customerSupportWhatsApp ?? '',
+  customerEmail: c.customerSupportEmail ?? '',
   hoursEn: c.supportHoursEn ?? '',
   hoursTe: c.supportHoursTe ?? '',
   emergency: c.emergencyNumber?.trim() || DEFAULT_EMERGENCY,
@@ -90,6 +94,9 @@ function validate(f: Form, base: Form): Errors {
   e.pilotWhatsApp = requiredIfChanged('pilotWhatsApp', f, base) ?? phoneError(f.pilotWhatsApp);
   e.customerPhone = requiredIfChanged('customerPhone', f, base) ?? phoneError(f.customerPhone);
   e.customerWhatsApp = requiredIfChanged('customerWhatsApp', f, base) ?? phoneError(f.customerWhatsApp);
+  if (f.customerEmail.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.customerEmail.trim())) {
+    e.customerEmail = 'Enter a valid email address, e.g. support@prila.in';
+  }
   e.emergency = emergencyError(f.emergency);
   e.sosNotify = phoneError(f.sosNotify);
   if (f.hoursEn.length > HOURS_MAX) e.hoursEn = `Max ${HOURS_MAX} characters`;
@@ -110,6 +117,8 @@ function wireValue(k: keyof Form, f: Form): string | null {
       return phoneOrNull(f[k]);
     case 'sosNotify':
       return phoneOrNull(f.sosNotify) ?? '';
+    case 'customerEmail':
+      return f.customerEmail.trim().toLowerCase();
     case 'emergency':
       return f.emergency.replace(/[\s-]/g, '') || DEFAULT_EMERGENCY;
     default:
@@ -251,6 +260,7 @@ export function SupportSettingsPage() {
       pilotSupportWhatsApp: saved!.pilotWhatsApp,
       customerSupportPhone: saved!.customerPhone,
       customerSupportWhatsApp: saved!.customerWhatsApp,
+      customerSupportEmail: saved!.customerEmail,
       supportHoursEn: saved!.hoursEn,
       supportHoursTe: saved!.hoursTe,
       emergencyNumber: saved!.emergency,
@@ -339,6 +349,23 @@ export function SupportSettingsPage() {
             className={inputCls(!!shown.customerWhatsApp)}
             value={form.customerWhatsApp}
             onChange={(e) => patch({ customerWhatsApp: e.target.value })}
+          />
+        </Field>
+        <Field
+          label="Support Email"
+          htmlFor={id('ce')}
+          error={shown.customerEmail}
+          hint="Deleted customers email this address to request their one-time account restore"
+        >
+          <input
+            id={id('ce')}
+            type="email"
+            inputMode="email"
+            autoComplete="off"
+            placeholder="support@prila.in"
+            className={inputCls(!!shown.customerEmail)}
+            value={form.customerEmail}
+            onChange={(e) => patch({ customerEmail: e.target.value })}
           />
         </Field>
         <Field

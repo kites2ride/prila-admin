@@ -4,6 +4,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { adminFetch, AdminApiError } from '../lib/adminFetch';
 import { KYC_CHANGED_EVENT, turnOnAlerts, useAlertStatus } from '../lib/kycAlerts';
 import { useAdminQuery } from '../lib/useAdminQuery';
+import { INSECURE_DOC_LABEL, safeDocUrl } from '../lib/safeDocUrl';
 import { Lightbox, StudentIdsView, useStudentPending } from './StudentIdsView';
 
 type Tab = 'pending' | 'approved' | 'rejected';
@@ -332,23 +333,29 @@ function PilotKycView() {
               <div className="grid gap-3 md:grid-cols-2">
                 {d.documents.map((doc) => {
                   const flagged = badDocs.includes(doc.docId) || (d.status === 'rejected' && d.rejectedDocs.includes(doc.docId));
-                  const photo = (url: string | null, side: string) => (
+                  const photo = (raw: string | null, side: string) => {
+                    // Only https: document links are rendered or opened.
+                    const url = safeDocUrl(raw);
+                    return (
                     <button
                       type="button"
                       className="block aspect-[4/3] w-full overflow-hidden rounded-lg bg-slate-100"
-                      onClick={() => (doc.isPdf ? url && window.open(url, '_blank', 'noopener') : url && setZoom({ src: url, label: `${doc.label} ${side}` }))}
+                      onClick={() => (doc.isPdf ? url && window.open(url, '_blank', 'noopener,noreferrer') : url && setZoom({ src: url, label: `${doc.label} ${side}` }))}
                       aria-label={`Open ${doc.label} ${side}`}
                       disabled={!url}
                     >
-                      {!url ? (
+                      {!raw ? (
                         <span className="text-xs text-[var(--prila-muted)]">No file</span>
+                      ) : !url ? (
+                        <span className="px-2 text-xs font-medium text-red-600" role="alert">{INSECURE_DOC_LABEL}</span>
                       ) : doc.isPdf ? (
                         <span className="text-sm font-medium text-[var(--prila-purple)]">Open PDF ↗</span>
                       ) : (
                         <img src={url} alt={`${doc.label} ${side}`} className="h-full w-full object-cover" loading="lazy" />
                       )}
                     </button>
-                  );
+                    );
+                  };
                   return (
                     <figure
                       key={doc.docId}

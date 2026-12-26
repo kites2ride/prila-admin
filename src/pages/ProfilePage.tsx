@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { LogOut } from 'lucide-react';
-import { clearSession, displayNameFromEmail, getEmail } from '../lib/session';
-import { navigate } from '../lib/pathRouter';
+import { displayNameFromEmail, getEmail } from '../lib/session';
+import { logout } from '../lib/logout';
 
 function Row({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
@@ -16,6 +17,7 @@ function Row({ label, value, mono }: { label: string; value: string; mono?: bool
 export function ProfilePage() {
   const email = getEmail();
   const name = displayNameFromEmail(email);
+  const [signingOut, setSigningOut] = useState(false);
 
   return (
     <div className="max-w-2xl space-y-6">
@@ -60,13 +62,16 @@ export function ProfilePage() {
         <button
           type="button"
           className="btn btn-danger-soft"
+          disabled={signingOut}
+          aria-busy={signingOut}
           onClick={() => {
-            clearSession();
-            navigate('login');
+            if (signingOut) return;
+            setSigningOut(true);
+            void logout().catch(() => setSigningOut(false));
           }}
         >
           <LogOut size={16} aria-hidden={true} />
-          Log out
+          {signingOut ? 'Logging out…' : 'Log out'}
         </button>
       </section>
     </div>

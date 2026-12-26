@@ -656,7 +656,7 @@ function AppConfigEditor({ app, onDirty }: { app: AppKey; onDirty: (d: boolean) 
 
           <Card
             title="KYC documents by vehicle"
-            subtitle="Exactly what the pilot app asks for, per physical vehicle. Parcel deliveries are done by bike pilots. Bank / UPI is set up in the pilot's Payout screen, not here."
+            subtitle="Exactly what the pilot app asks for, per physical vehicle. Tick Required for documents a pilot must upload before submitting: the pilot app marks them with a red * and the rest show as Optional. Parcel deliveries are done by bike pilots. Bank / UPI is set up in the pilot's Payout screen, not here."
           >
             {meta.pilotVehicleTypes.map((v) => {
               const docs = form.kyc[v] ?? [];
