@@ -133,6 +133,9 @@ function IdPhoto({ title, url: raw, onZoom }: { title: string; url: string | nul
   );
 }
 
+/** Most IDs the server approves per bulk call (oldest first): a click must not clear a queue nobody has looked at. */
+const BULK_APPROVE_MAX = 100;
+
 export function StudentIdsView() {
   const [tab, setTab] = useState<Status>('pending');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -156,6 +159,7 @@ export function StudentIdsView() {
   const row = items.find((r) => r.riderId === selectedId) ?? null;
   const isPending = tab === 'pending';
   const total = list.data?.total ?? 0;
+  const bulkCount = Math.min(total, BULK_APPROVE_MAX);
   const allChecked = items.length > 0 && items.every((r) => checked.has(r.riderId));
 
   // The list's load time is the `before` cut-off for "Approve all": later uploads are never swept in.
@@ -303,7 +307,7 @@ export function StudentIdsView() {
           ) : null}
           <span className="mx-2 hidden h-6 w-px bg-[var(--prila-border)] sm:inline-block" aria-hidden="true" />
           <button type="button" className="btn btn-success btn-sm ml-auto" disabled={bulkBusy} onClick={() => setBulkAsk('all')}>
-            Approve all ({total})
+            {total > bulkCount ? `Approve oldest ${bulkCount} (of ${total})` : `Approve all (${total})`}
           </button>
         </div>
       ) : null}
@@ -495,10 +499,12 @@ export function StudentIdsView() {
 
       <ConfirmDialog
         open={bulkAsk !== null}
-        title={bulkAsk === 'all' ? `Approve all ${total}?` : `Approve ${checked.size} selected?`}
+        title={bulkAsk === 'all' ? `Approve ${total > bulkCount ? `the oldest ${bulkCount}` : `all ${total}`}?` : `Approve ${checked.size} selected?`}
         body={
           bulkAsk === 'all'
-            ? `Approve ALL ${total} pending student IDs across all pages? Customers will be notified immediately.`
+            ? `Approve ${total > bulkCount ? `the oldest ${bulkCount} of ${total}` : `ALL ${total}`} pending student IDs?` +
+              (bulkCount > items.length ? ` Only ${items.length} of them are on this screen.` : '') +
+              ' Customers will be notified immediately.'
             : `Approve ${checked.size} selected student IDs? Customers will be notified immediately.`
         }
         confirmLabel={bulkBusy ? 'Approving…' : 'Approve'}
