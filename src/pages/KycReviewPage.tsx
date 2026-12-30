@@ -56,15 +56,21 @@ type Detail = {
   linksExpireInSec: number;
 };
 
-/** Common reasons — one click fills the box; the admin can still edit. */
-const QUICK_REASONS = [
-  'Photo is blurred or cut off — please take a clear photo',
-  'Document has expired — please upload a valid one',
-  'Name does not match across documents',
-  'Wrong document uploaded',
-  'Vehicle number does not match the RC',
-  'Selfie is not clear — face must be fully visible',
+/** Common reasons — one click fills the box (English, then Telugu for pilots using the app in Telugu); the admin can still edit. */
+const QUICK_REASONS: Array<{ label: string; en: string; te: string }> = [
+  { label: 'Photo is blurred or cut off', en: 'Photo is blurred or cut off — please take a clear photo', te: 'ఫోటో మసకగా ఉంది లేదా కత్తిరించబడింది — దయచేసి స్పష్టమైన ఫోటో తీయండి' },
+  { label: 'Document has expired', en: 'Document has expired — please upload a valid one', te: 'పత్రం గడువు ముగిసింది — దయచేసి చెల్లుబాటు అయ్యే పత్రాన్ని అప్‌లోడ్ చేయండి' },
+  { label: 'Name does not match', en: 'Name does not match across documents', te: 'పత్రాలలో పేరు సరిపోలడం లేదు' },
+  { label: 'Wrong document uploaded', en: 'Wrong document uploaded', te: 'తప్పు పత్రం అప్‌లోడ్ చేశారు' },
+  { label: 'Vehicle number does not match the RC', en: 'Vehicle number does not match the RC', te: 'వాహన నంబర్ RCతో సరిపోలడం లేదు' },
+  { label: 'Selfie is not clear', en: 'Selfie is not clear — face must be fully visible', te: 'సెల్ఫీ స్పష్టంగా లేదు — ముఖం పూర్తిగా కనిపించాలి' },
 ];
+
+/** English line, then the Telugu line — the pilot app shows the reason as-is. */
+const quickReasonText = (q: (typeof QUICK_REASONS)[number]) => `${q.en}\n${q.te}`;
+
+/** A rejection must unlock at least one document, or the pilot has nothing to fix (backend returns 400). */
+const PICK_DOC_HINT = 'Select at least one document for the pilot to re-upload.';
 
 function when(iso: string | null) {
   return formatRelative(iso);
@@ -160,6 +166,11 @@ function PilotKycView() {
 
   async function reject() {
     if (!selectedId) return;
+    // The backend rejects an empty list (400); without it every doc stays locked and the pilot can't fix anything.
+    if (badDocs.length === 0) {
+      setErr(PICK_DOC_HINT);
+      return;
+    }
     // Each wrong document can carry its own reason; the overall note falls back to them.
     const perDoc = badDocs
       .map((id) => ({ docId: id, reason: (docReasons[id] ?? '').trim() }))
@@ -193,6 +204,8 @@ function PilotKycView() {
 
   const d = detail.data;
   const items = list.data?.items ?? [];
+  const hasFlagged = badDocs.length > 0;
+  const reasonOk = reason.trim().length >= 5 || badDocs.some((id) => (docReasons[id] ?? '').trim().length >= 3);
 
   return (
     <div className="space-y-4">
@@ -259,7 +272,7 @@ function PilotKycView() {
                 <div className="mt-0.5 text-[var(--prila-muted)]">
                   <span className="capitalize">{r.vehicleType ?? '—'}</span> · <span className="font-mono">{plate(r.vehicleNumber)}</span>
                 </div>
-                {tab === 'rejected' && r.rejectReason ? <div className="mt-1 text-xs text-red-700">{r.rejectReason}</div> : null}
+                {tab === 'rejected' && r.rejectReason ? <div className="mt-1 whitespace-pre-line text-xs text-red-700">{r.rejectReason}</div> : null}
               </button>
             </li>
           ))}
@@ -330,6 +343,10 @@ function PilotKycView() {
                 </p>
               ) : null}
 
+              {rejecting && !hasFlagged ? (
+                <p className="text-xs font-medium text-red-600">{PICK_DOC_HINT}</p>
+              ) : null}
+
               <div className="grid gap-3 md:grid-cols-2">
                 {d.documents.map((doc) => {
                   const flagged = badDocs.includes(doc.docId) || (d.status === 'rejected' && d.rejectedDocs.includes(doc.docId));
@@ -393,7 +410,7 @@ function PilotKycView() {
                           </dl>
                         ) : null}
                         {d.status === 'rejected' && doc.rejectReason && d.rejectedDocs.includes(doc.docId) ? (
-                          <p className="text-xs text-red-700">Sent back: {doc.rejectReason}</p>
+                          <p className="whitespace-pre-line text-xs text-red-700">Sent back: {doc.rejectReason}</p>
                         ) : null}
                         {rejecting && badDocs.includes(doc.docId) ? (
                           <input
@@ -422,7 +439,7 @@ function PilotKycView() {
               ) : null}
 
               {d.status === 'rejected' && d.rejectReason ? (
-                <p className="alert alert-danger">Rejected: {d.rejectReason}</p>
+                <p className="alert alert-danger whitespace-pre-line">Rejected: {d.rejectReason}</p>
               ) : null}
 
               {d.status === 'pending' ? (
@@ -434,12 +451,13 @@ function PilotKycView() {
                     <div className="flex flex-wrap gap-2">
                       {QUICK_REASONS.map((q) => (
                         <button
-                          key={q}
+                          key={q.label}
                           type="button"
                           className="btn btn-danger-soft btn-sm"
-                          onClick={() => setReason(q)}
+                          title={q.en}
+                          onClick={() => setReason(quickReasonText(q))}
                         >
-                          {q.split(' — ')[0]}
+                          {q.label}
                         </button>
                       ))}
                     </div>
@@ -452,13 +470,19 @@ function PilotKycView() {
                       value={reason}
                       onChange={(e) => setReason(e.target.value)}
                     />
-                    <p className="text-xs text-[var(--prila-muted)]">Tick “Wrong” on the documents the pilot must upload again.</p>
+                    <p
+                      id="kyc-reject-hint"
+                      className={`text-xs ${hasFlagged ? 'text-[var(--prila-muted)]' : 'font-medium text-red-600'}`}
+                    >
+                      Tick “Wrong” on at least one document the pilot must upload again.
+                    </p>
                     {err ? <p className="text-sm text-red-600">{err}</p> : null}
                     <div className="flex gap-2">
                       <button
                         type="button"
                         className="btn btn-danger"
-                        disabled={busy || (reason.trim().length < 5 && !badDocs.some((id) => (docReasons[id] ?? '').trim().length >= 3))}
+                        aria-describedby="kyc-reject-hint"
+                        disabled={busy || !hasFlagged || !reasonOk}
                         onClick={() => void reject()}
                       >
                         {busy ? 'Rejecting…' : 'Reject documents'}
