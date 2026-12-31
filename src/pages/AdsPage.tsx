@@ -209,8 +209,8 @@ export function AdsPage() {
         />
       ) : (
         <>
-          <div className="surface hidden overflow-x-auto md:block">
-            <table className="w-full text-left text-sm">
+          <div className="surface hidden overflow-x-auto xl:block">
+            <table className="w-full [&_td]:px-3 [&_th]:px-3 text-left text-sm">
               <thead>
                 <tr>
                   <th className="px-4 py-3">Banner</th>
@@ -253,7 +253,7 @@ export function AdsPage() {
             </table>
           </div>
 
-          <div className="space-y-3 md:hidden">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:hidden">
             {rows.map((a) => {
               const st = statusOf(a);
               return (
@@ -300,7 +300,7 @@ export function AdsPage() {
         body={`"${deleting?.title ?? ''}" and its performance numbers will be removed permanently. To stop showing it temporarily, pause it instead.`}
         confirmLabel="Delete ad"
         onCancel={() => setDeleting(null)}
-        onConfirm={() => deleting && void remove(deleting)}
+        onConfirm={() => (deleting ? remove(deleting) : undefined)}
       />
     </div>
   );

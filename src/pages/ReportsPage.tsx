@@ -68,8 +68,8 @@ export function ReportsPage() {
         </select>
       }
     >
-      <div className="surface overflow-x-auto">
-        <table className="min-w-full text-left text-sm">
+      <div className="stack-box surface overflow-x-auto">
+        <table className="stack-table min-w-full text-left text-sm">
           <thead className="bg-[var(--prila-bg)] text-xs text-[var(--prila-muted)]">
             <tr>
               <th className="px-4 py-3">When</th>
@@ -82,25 +82,25 @@ export function ReportsPage() {
           <tbody>
             {(data?.items ?? []).map((row) => (
               <tr key={row.id} className="border-t border-[var(--prila-border)]">
-                <td className="px-4 py-3 text-[var(--prila-muted)] whitespace-nowrap">
+                <td data-label="When" className="px-4 py-3 text-[var(--prila-muted)] whitespace-nowrap">
                   {row.createdAt ? formatDateTime(row.createdAt) : '—'}
                 </td>
-                <td className="px-4 py-3 text-xs">
+                <td data-label="Who" className="px-4 py-3 text-xs">
                   {row.reporterTyp}
                   <div className="break-all text-[var(--prila-muted)]">{row.reporterId}</div>
                 </td>
-                <td className="px-4 py-3">{row.category}</td>
-                <td className="px-4 py-3 max-w-xs">{row.message}</td>
-                <td className="px-4 py-3 space-x-2">
+                <td data-label="Category" className="px-4 py-3">{row.category}</td>
+                <td data-label="Message" data-wide className="px-4 py-3 max-w-xs">{row.message}</td>
+                <td data-label="Actions" data-wide className="px-4 py-3">
                   {row.status === 'open' ? (
-                    <>
-                      <button type="button" className="text-[var(--prila-purple)]" disabled={busy} onClick={() => void resolve(row.id, 'resolved')}>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" className="btn btn-soft btn-sm" disabled={busy} onClick={() => void resolve(row.id, 'resolved')}>
                         Resolve
                       </button>
-                      <button type="button" className="text-slate-500" disabled={busy} onClick={() => void resolve(row.id, 'dismissed')}>
+                      <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void resolve(row.id, 'dismissed')}>
                         Dismiss
                       </button>
-                    </>
+                    </div>
                   ) : (
                     row.status
                   )}

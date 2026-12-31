@@ -57,8 +57,8 @@ export function PilotsPage() {
   const [duesKey, setDuesKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [historyId, setHistoryId] = useState<string | null>(null);
-  const isDesktop = useMediaQuery('(min-width: 1024px)');
-  const limit = 20;
+  const isDesktop = useMediaQuery('(min-width: 1280px)');
+  const [limit, setLimit] = useStickyState('pilots_limit', 20);
 
   const qs = new URLSearchParams({ page: String(page), limit: String(limit) });
   if (status) qs.set('status', status);
@@ -225,6 +225,10 @@ export function PilotsPage() {
         limit={limit}
         total={data?.total ?? 0}
         onPage={setPage}
+        onLimit={(n) => {
+          setLimit(n);
+          setPage(1);
+        }}
         loading={loading}
         error={error}
         filters={
@@ -258,8 +262,8 @@ export function PilotsPage() {
           </div>
         }
       >
-        <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-          <div className="space-y-2 md:hidden">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:hidden">
             {(data?.items ?? []).map((row) => (
               <div
                 key={row.id}
@@ -307,15 +311,15 @@ export function PilotsPage() {
               </div>
             ))}
           </div>
-          <div className="surface hidden overflow-x-auto md:block">
+          <div className="surface hidden overflow-x-auto xl:block">
             <table className="min-w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs text-slate-500">
                 <tr>
-                  <th className="px-4 py-3">Pilot</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Rating</th>
-                  <th className="px-4 py-3 text-right">Dues</th>
-                  <th className="px-4 py-3">Rides</th>
+                  <th className="px-3 py-3">Pilot</th>
+                  <th className="px-3 py-3">Status</th>
+                  <th className="px-3 py-3 text-right">Rating</th>
+                  <th className="px-3 py-3 text-right">Dues</th>
+                  <th className="px-3 py-3">Rides</th>
                 </tr>
               </thead>
               <tbody>
@@ -333,11 +337,11 @@ export function PilotsPage() {
                       }
                     }}
                   >
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-3">
                       <div className="flex items-center gap-3">
                         <Avatar name={row.name || row.phone || '?'} />
                         <div className="min-w-0">
-                          <div className="truncate font-semibold text-[var(--prila-ink)]">{row.name || row.phone}</div>
+                          <div className="max-w-[11rem] truncate font-semibold text-[var(--prila-ink)]">{row.name || row.phone}</div>
                           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
                             <span className="capitalize">{row.vehicleType ?? '—'}</span>
                             <StatusBadge status={row.kycStatus ? `KYC ${row.kycStatus}` : null} />
@@ -347,14 +351,14 @@ export function PilotsPage() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-3">
                       <StatusBadge status={row.status} />
                     </td>
-                    <td className="px-4 py-3 text-right tabular-nums">
+                    <td className="px-3 py-3 text-right tabular-nums">
                       {row.ratingAvg != null ? `${row.ratingAvg.toFixed(1)} (${row.ratingCount ?? 0})` : '—'}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums">{formatInr(row.duesPaise)}</td>
-                    <td className="px-4 py-3">
+                    <td className="whitespace-nowrap px-3 py-3 text-right font-medium tabular-nums">{formatInr(row.duesPaise)}</td>
+                    <td className="px-3 py-3">
                       <button
                         type="button"
                         className={`btn btn-secondary btn-sm tabular-nums ${row.rideCount ? '' : 'text-slate-500'}`}
@@ -386,7 +390,7 @@ export function PilotsPage() {
         title="Suspend pilot"
         body="Pilot will be forced offline and cannot go online until unsuspended."
         confirmLabel={busy ? 'Working…' : 'Suspend'}
-        onConfirm={() => void suspend()}
+        onConfirm={() => suspend()}
         onCancel={() => setSuspendOpen(false)}
       />
       <ConfirmDialog
@@ -394,7 +398,7 @@ export function PilotsPage() {
         title="Unsuspend pilot"
         body="Restore active status so the pilot can go online (subject to quality gate)."
         confirmLabel={busy ? 'Working…' : 'Unsuspend'}
-        onConfirm={() => void unsuspend()}
+        onConfirm={() => unsuspend()}
         onCancel={() => setUnsuspendOpen(false)}
       />
       {duesOpen ? (

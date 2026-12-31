@@ -667,7 +667,7 @@ function CityEditor({ city, onSaved, onMsg, onDeleted }: { city: City; onSaved: 
         title={`Delete ${city.name}?`}
         body={'This removes the city, all its zones and its fare and commission rules for good.\nIt is recorded in the audit log and cannot be undone.'}
         confirmLabel="Delete city"
-        onConfirm={() => void deleteCity()}
+        onConfirm={() => deleteCity()}
         onCancel={() => setConfirmDel(false)}
       />
     </div>
@@ -735,7 +735,7 @@ export function ServiceAreasPage() {
             role="tab"
             aria-selected={tab === t.id}
             onClick={() => setServiceAreaTab(t.id)}
-            className={`-mb-px min-h-11 shrink-0 whitespace-nowrap border-b-2 px-1 pb-2 text-sm font-semibold sm:min-h-0 ${
+            className={`-mb-px min-h-11 shrink-0 whitespace-nowrap border-b-2 px-1 pb-2 text-sm font-semibold sm:pointer-fine:min-h-0 ${
               tab === t.id ? 'border-[var(--prila-purple)] text-[var(--prila-purple)]' : 'border-transparent text-slate-600'
             }`}
           >

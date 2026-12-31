@@ -38,12 +38,14 @@ export default function StackedBarChart({
       const muted = css('--prila-muted', '#64748b');
       const surface = css('--prila-surface', '#ffffff');
       const border = css('--prila-border', '#e2e8f0');
+      // On a very narrow phone the legend wraps to two lines.
+      const legendSpace = (host.current?.clientWidth ?? 0) < 300 ? 52 : 32;
       c.setOption(
         {
           animation: !prefersReducedMotion(),
           animationDuration: 600,
           animationEasing: 'cubicOut',
-          grid: { left: 8, right: 16, top: 8, bottom: 32, containLabel: true },
+          grid: { left: 8, right: 16, top: 8, bottom: legendSpace, containLabel: true },
           tooltip: {
             trigger: 'axis',
             axisPointer: { type: 'none' },
@@ -52,7 +54,7 @@ export default function StackedBarChart({
             textStyle: { color: ink, fontSize: 12 },
           },
           legend: { bottom: 0, itemWidth: 10, itemHeight: 10, icon: 'roundRect', textStyle: { color: muted, fontSize: 12 } },
-          xAxis: { type: 'value', splitLine: { lineStyle: { color: border } }, axisLabel: { color: muted, fontSize: 11 } },
+          xAxis: { type: 'value', splitLine: { lineStyle: { color: border } }, axisLabel: { color: muted, fontSize: 11, hideOverlap: true } },
           yAxis: {
             type: 'category',
             inverse: true,

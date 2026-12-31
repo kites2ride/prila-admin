@@ -9,7 +9,7 @@ ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
 ENV VITE_GOOGLE_MAPS_KEY=$VITE_GOOGLE_MAPS_KEY
 ENV VITE_GOOGLE_MAP_ID=$VITE_GOOGLE_MAP_ID
 COPY package.json package-lock.json ./
-RUN npm install
+RUN npm ci
 COPY index.html vite.config.ts tsconfig.json tsconfig.node.json ./
 COPY public ./public
 COPY src ./src

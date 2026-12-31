@@ -146,11 +146,11 @@ export function LandmarksPage() {
       {err ? <div className="alert alert-danger">{err}</div> : null}
       {listQ.error ? <div className="alert alert-danger">{listQ.error}</div> : null}
 
-      <div className="grid gap-4 xl:grid-cols-[1fr_380px]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_380px]">
         <section className="surface p-4">
           <div className="flex flex-wrap gap-2">
             <form
-              className="flex min-w-0 flex-1 gap-2"
+              className="flex min-w-0 basis-full gap-2 sm:flex-1 sm:basis-0"
               onSubmit={(e) => {
                 e.preventDefault();
                 setQuery(q.trim());
@@ -185,8 +185,8 @@ export function LandmarksPage() {
           ) : null}
 
           {items.length > 0 ? (
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-left text-sm">
+            <div className="stack-box -mx-4 mt-4 overflow-x-auto sm:mx-0">
+              <table className="stack-table w-full text-left text-sm">
                 <thead className="text-xs text-slate-500">
                   <tr>
                     <th className="py-2 pr-3 font-medium">Name</th>
@@ -201,14 +201,14 @@ export function LandmarksPage() {
                 <tbody>
                   {items.map((l) => (
                     <tr key={l.id} className="border-t border-slate-100 align-top">
-                      <td className="py-2 pr-3 font-medium">{l.name}</td>
-                      <td className="py-2 pr-3 text-slate-600">{l.aliases.join(', ') || '—'}</td>
-                      <td className="py-2 pr-3 text-slate-600">{l.address || '—'}</td>
-                      <td className="py-2 pr-3 font-mono text-xs text-slate-500">
+                      <td data-label="Name" data-wide className="py-2 pr-3 font-medium">{l.name}</td>
+                      <td data-label="Other names" className="py-2 pr-3 text-slate-600">{l.aliases.join(', ') || '—'}</td>
+                      <td data-label="Address" className="py-2 pr-3 text-slate-600">{l.address || '—'}</td>
+                      <td data-label="Location" className="py-2 pr-3 font-mono text-xs text-slate-500">
                         {l.lat != null && l.lng != null ? `${l.lat.toFixed(5)}, ${l.lng.toFixed(5)}` : '—'}
                       </td>
-                      <td className="py-2 pr-3">{l.priority}</td>
-                      <td className="py-2 pr-3">
+                      <td data-label="Priority" className="py-2 pr-3">{l.priority}</td>
+                      <td data-label="Status" className="py-2 pr-3">
                         <span
                           className={`rounded-full px-2 py-0.5 text-xs ${
                             l.enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
@@ -217,7 +217,7 @@ export function LandmarksPage() {
                           {l.enabled ? 'Enabled' : 'Disabled'}
                         </span>
                       </td>
-                      <td className="py-2 text-right">
+                      <td data-wide className="py-2 text-right">
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm"
@@ -231,7 +231,7 @@ export function LandmarksPage() {
                 </tbody>
               </table>
               {listQ.data && listQ.data.total > items.length ? (
-                <p className="mt-2 text-xs text-slate-500">
+                <p className="mt-2 px-4 text-xs text-slate-500 sm:px-0">
                   Showing {items.length} of {listQ.data.total}. Search to narrow down.
                 </p>
               ) : null}
@@ -334,7 +334,7 @@ export function LandmarksPage() {
           point ? `${point.lat}, ${point.lng}` : ''
         }\n${form.enabled ? 'Customers will see it in search immediately.' : 'Disabled — customers will not see it.'}\nRecorded in the audit log.`}
         confirmLabel="Save landmark"
-        onConfirm={() => void save()}
+        onConfirm={() => save()}
         onCancel={() => setConfirmOpen(false)}
       />
     </div>

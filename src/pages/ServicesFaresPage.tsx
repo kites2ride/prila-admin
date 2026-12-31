@@ -506,7 +506,7 @@ export function ServicesFaresPage() {
         }`}
         confirmLabel="Save fares"
         onCancel={() => setConfirmOpen(false)}
-        onConfirm={() => void saveFare()}
+        onConfirm={() => saveFare()}
       />
     </div>
   );

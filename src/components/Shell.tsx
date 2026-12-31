@@ -4,7 +4,6 @@ import { navigate, type RouteId } from '../lib/pathRouter';
 import { ProfileMenu } from './ProfileMenu';
 import { useKycPending } from '../lib/kycAlerts';
 import { useSosMonitor, useSosState } from '../lib/sosAlerts';
-import { SosBanner } from './SosBanner';
 import { NAV_GROUPS, iconFor } from '../lib/nav';
 import { CommandPalette } from './CommandPalette';
 import { Toaster } from './Toaster';
@@ -304,20 +303,26 @@ export function Shell({ route, children }: Props) {
       <Toaster />
       <div className="relative min-w-0">
         <AmbientGrid />
-        <div className="sticky top-0 z-30">
-        <SosBanner />
-        <header className="flex h-14 items-center justify-between gap-2 border-b border-[var(--prila-border)] bg-[var(--prila-bg)]/90 px-2 backdrop-blur sm:px-4 md:px-8 lg:justify-end">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-[var(--prila-border)] bg-[var(--prila-bg)]/90 px-2 backdrop-blur sm:px-4 md:px-8 lg:justify-end">
           <div className="flex min-w-0 items-center gap-1 lg:hidden">
             <button
               ref={menuBtn}
               type="button"
-              aria-label="Open menu"
+              aria-label={sosOpen ? `Open menu, ${sosOpen} open SOS alerts` : 'Open menu'}
               aria-expanded={menuOpen}
               aria-controls="mobile-nav"
               onClick={() => setMenuOpen(true)}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[var(--prila-ink)] hover:bg-slate-100"
+              className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[var(--prila-ink)] hover:bg-slate-100"
             >
               <Menu size={22} aria-hidden={true} />
+              {sosOpen ? (
+                <span
+                  aria-hidden={true}
+                  className="absolute right-0 top-0 min-w-5 rounded-full bg-red-600 px-1.5 text-center text-[11px] font-semibold leading-5 text-white"
+                >
+                  {sosOpen > 99 ? '99+' : sosOpen}
+                </span>
+              ) : null}
             </button>
             <div className="flex items-center gap-2">{brand}</div>
           </div>
@@ -333,7 +338,6 @@ export function Shell({ route, children }: Props) {
             <ProfileMenu />
           </div>
         </header>
-        </div>
         <main id="main" className="relative min-w-0 p-4 md:p-8">
           <div className="mx-auto max-w-[1400px]">{children}</div>
         </main>

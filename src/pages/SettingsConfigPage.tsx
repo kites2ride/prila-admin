@@ -428,7 +428,7 @@ export function SettingsConfigPage({ title, configKey, description, banner, cros
                 const wide = f.type === 'list' || (f.type === 'text' && ((f.maxLength ?? 0) > 20 || f.multiline));
                 return (
                   <li key={f.key} className="py-3 first:pt-0 last:pb-0">
-                    <div className="flex items-start justify-between gap-4">
+                    <div className={f.type === 'boolean' ? 'flex items-start justify-between gap-4' : 'flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4'}>
                       <div className="min-w-0 flex-1">
                         <label htmlFor={fid} className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-800">
                           {f.label}
@@ -454,7 +454,7 @@ export function SettingsConfigPage({ title, configKey, description, banner, cros
                       </div>
 
                       {wide ? null : (
-                      <div className="flex shrink-0 flex-col items-end gap-1">
+                      <div className="flex shrink-0 flex-col gap-1 sm:items-end">
                         {f.type === 'boolean' ? (
                           <Toggle
                             checked={raw === 'true'}
@@ -598,7 +598,7 @@ export function SettingsConfigPage({ title, configKey, description, banner, cros
         requireText={strong ? strongConfirm?.phrase : undefined}
         danger={strong}
         onCancel={() => !saving && setConfirmOpen(false)}
-        onConfirm={() => void save()}
+        onConfirm={() => save()}
       />
     </div>
   );

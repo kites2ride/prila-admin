@@ -1,11 +1,11 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ExternalLink, MapPin, Phone } from 'lucide-react';
+import { ExternalLink, MapPin, Phone, Volume2, VolumeX } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ListPage } from '../components/ListPage';
 import { Badge } from '../components/ui';
 import { adminFetch } from '../lib/adminFetch';
 import { formatDateTime, formatRelative } from '../lib/format';
-import { mapsLink, normalizeSos, upsertSos, useSosState, type SosAlert, type SosStatus } from '../lib/sosAlerts';
+import { mapsLink, normalizeSos, setSosMuted, upsertSos, useSosState, type SosAlert, type SosStatus } from '../lib/sosAlerts';
 import { toast } from '../lib/toast';
 import { useAdminQuery } from '../lib/useAdminQuery';
 import { useStickyState } from '../lib/useStickyState';
@@ -28,7 +28,7 @@ function PhoneLink({ phone }: { phone: string | null }) {
   return (
     <a
       href={`tel:${phone.replace(/\s+/g, '')}`}
-      className="mono inline-flex min-h-8 items-center gap-1 font-medium text-[var(--prila-purple)] hover:underline"
+      className="mono inline-flex min-h-8 items-center pointer-coarse:min-h-11 gap-1 font-medium text-[var(--prila-purple)] hover:underline"
     >
       <Phone size={13} aria-hidden={true} />
       {phone}
@@ -172,7 +172,7 @@ export function SosPage() {
   const { data, error, loading, reload } = useAdminQuery<List | unknown[]>(`/admin/sos?${qs}`);
 
   // Live overlay: socket pings and polls newer than this fetch win over the fetched row.
-  const { live, rev } = useSosState();
+  const { live, rev, muted } = useSosState();
   const fetchedAt = useRef(0);
   useEffect(() => {
     if (data) fetchedAt.current = Date.now();
@@ -239,7 +239,7 @@ export function SosPage() {
     <div className="space-y-6">
       <ListPage
         title="SOS alerts"
-        description="Live emergency alerts from customers and pilots, with real-time location. Open alerts also raise a banner on every page."
+        description="Live emergency alerts from customers and pilots, with real-time location. The number next to SOS alerts in the menu shows how many are open."
         page={page}
         limit={limit}
         total={total}
@@ -247,21 +247,27 @@ export function SosPage() {
         loading={loading && !data}
         error={error}
         filters={
-          <select
-            aria-label="Filter by status"
-            className="field w-full sm:w-auto"
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value as '' | SosStatus);
-              setPage(1);
-            }}
-          >
-            {FILTERS.map((f) => (
-              <option key={f.value} value={f.value}>
-                {f.label}
-              </option>
-            ))}
-          </select>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filter by status"
+              className="field w-full sm:w-auto"
+              value={status}
+              onChange={(e) => {
+                setStatus(e.target.value as '' | SosStatus);
+                setPage(1);
+              }}
+            >
+              {FILTERS.map((f) => (
+                <option key={f.value} value={f.value}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+            <button type="button" className="btn btn-soft" onClick={() => setSosMuted(!muted)}>
+              {muted ? <Volume2 size={15} aria-hidden={true} /> : <VolumeX size={15} aria-hidden={true} />}
+              {muted ? 'Unmute sound' : 'Mute sound'}
+            </button>
+          </div>
         }
       >
         {actionErr ? (
@@ -294,7 +300,7 @@ export function SosPage() {
         body={`${resolving?.userName ?? resolving?.userPhone ?? 'This user'} will be marked safe and the alert closes. Record what happened.`}
         confirmLabel="Mark Resolved"
         onCancel={() => setResolving(null)}
-        onConfirm={() => void confirmResolve()}
+        onConfirm={() => confirmResolve()}
       >
         <div className="mt-4">
           <label htmlFor={noteId} className="text-sm font-medium text-slate-700">

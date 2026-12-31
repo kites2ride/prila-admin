@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { SlideOver } from '../components/SlideOver';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { ListPage } from '../components/ListPage';
@@ -8,6 +8,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { RestoreDeletedAccount } from '../components/RestoreDeletedAccount';
 import { adminFetch } from '../lib/adminFetch';
 import { useAdminQuery } from '../lib/useAdminQuery';
+import { useStickyState } from '../lib/useStickyState';
 
 type Rider = {
   id: string;
@@ -26,7 +27,9 @@ type RiderList = { items: Rider[]; page: number; limit: number; total: number };
 /** Customers: search, Student badge, and the admin-only DOB correction for genuine sign-up typos. */
 export function CustomersPage() {
   const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
+  const [limit, setLimit] = useStickyState('customers_limit', 20);
+  const [search, setSearch] = useState(''); // what is in the box
+  const [query, setQuery] = useState(''); // what the server was asked for
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dob, setDob] = useState('');
   const [reason, setReason] = useState('');
@@ -35,12 +38,28 @@ export function CustomersPage() {
   const [pinConfirm, setPinConfirm] = useState(false);
   const [pinMsg, setPinMsg] = useState<string | null>(null);
   const [historyId, setHistoryId] = useState<string | null>(null);
-  const isDesktop = useMediaQuery('(min-width: 1024px)');
-  const limit = 20;
+  const isDesktop = useMediaQuery('(min-width: 1280px)');
+
+  useEffect(() => {
+    const next = search.trim();
+    if (next === query) return;
+    const t = setTimeout(() => {
+      setQuery(next);
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [search, query]);
 
   const qs = new URLSearchParams({ page: String(page), limit: String(limit) });
-  if (search.trim()) qs.set('search', search.trim());
+  if (query) qs.set('search', query);
   const { data, error, loading, reload } = useAdminQuery<RiderList>(`/admin/riders?${qs}`);
+
+  // The list got shorter and this page is gone: show the last page that still exists.
+  const lastPage = data ? Math.max(1, Math.ceil(data.total / limit)) : page;
+  useEffect(() => {
+    if (page > lastPage) setPage(lastPage);
+  }, [page, lastPage]);
+
   const selected = data?.items.find((r) => r.id === selectedId) ?? null;
   const historyOf = data?.items.find((r) => r.id === historyId) ?? null;
 
@@ -130,7 +149,7 @@ export function CustomersPage() {
                 title="Reset this customer's Ride PIN?"
                 body="They get a new 4-digit PIN from their next booking. A ride already in progress keeps its code. Recorded in the audit log."
                 confirmLabel="Reset PIN"
-                onConfirm={() => void resetRidePin()}
+                onConfirm={() => resetRidePin()}
                 onCancel={() => setPinConfirm(false)}
               />
             </div>
@@ -146,23 +165,25 @@ export function CustomersPage() {
       limit={limit}
       total={data?.total ?? 0}
       onPage={setPage}
+      onLimit={(n) => {
+        setLimit(n);
+        setPage(1);
+      }}
       loading={loading}
       error={error}
       filters={
         <input
           className="field w-full sm:w-72"
           placeholder="Search phone or name"
+          maxLength={40}
           aria-label="Search customers"
           value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
+          onChange={(e) => setSearch(e.target.value)}
         />
       }
     >
-      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-        <div className="space-y-2 md:hidden">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:hidden">
           {(data?.items ?? []).map((r) => (
             <div
               key={r.id}
@@ -210,15 +231,15 @@ export function CustomersPage() {
             </div>
           ))}
         </div>
-        <div className="surface hidden overflow-x-auto md:block">
+        <div className="surface hidden overflow-x-auto xl:block">
           <table className="min-w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs text-slate-500">
               <tr>
-                <th className="px-4 py-3">Customer</th>
-                <th className="px-4 py-3">Gender</th>
-                <th className="px-4 py-3">Date of birth</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Rides</th>
+                <th className="px-3 py-3">Customer</th>
+                <th className="px-3 py-3">Gender</th>
+                <th className="px-3 py-3">Date of birth</th>
+                <th className="px-3 py-3">Status</th>
+                <th className="px-3 py-3">Rides</th>
               </tr>
             </thead>
             <tbody>
@@ -239,11 +260,11 @@ export function CustomersPage() {
                     }
                   }}
                 >
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-3">
                     <div className="flex items-center gap-3">
                       <Avatar name={r.name || r.phone || '?'} />
                       <div className="min-w-0">
-                        <div className="truncate font-semibold">{r.name || r.phone}</div>
+                        <div className="max-w-[11rem] truncate font-semibold">{r.name || r.phone}</div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
                           <span>{r.phone}</span>
                           {r.isStudentEligible ? <span className="badge badge-success">Student</span> : null}
@@ -251,12 +272,12 @@ export function CustomersPage() {
                       </div>
                     </div>
                   </td>
-                  <td className="px-4 py-3 capitalize">{r.gender ?? '—'}</td>
-                  <td className="px-4 py-3 tabular-nums">{r.dob ?? '—'}</td>
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-3 capitalize">{r.gender ?? '—'}</td>
+                  <td className="px-3 py-3 tabular-nums">{r.dob ?? '—'}</td>
+                  <td className="px-3 py-3">
                     <StatusBadge status={r.status} />
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-3">
                     <button
                       type="button"
                       className={`btn btn-secondary btn-sm tabular-nums ${r.rideCount ? '' : 'text-slate-500'}`}

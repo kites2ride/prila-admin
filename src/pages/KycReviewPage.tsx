@@ -1,9 +1,11 @@
 import { formatRelative } from '../lib/format';
 import { useEffect, useState } from 'react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { SlideOver } from '../components/SlideOver';
 import { adminFetch, AdminApiError } from '../lib/adminFetch';
 import { KYC_CHANGED_EVENT, turnOnAlerts, useAlertStatus } from '../lib/kycAlerts';
 import { useAdminQuery } from '../lib/useAdminQuery';
+import { useMediaQuery } from '../lib/useMediaQuery';
 import { INSECURE_DOC_LABEL, safeDocUrl } from '../lib/safeDocUrl';
 import { Lightbox, StudentIdsView, useStudentPending } from './StudentIdsView';
 
@@ -97,6 +99,7 @@ function PilotKycView() {
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const alerts = useAlertStatus();
+  const isDesktop = useMediaQuery('(min-width: 1024px)');
 
   // Document links expire after 5 minutes — quietly fetch fresh ones while the review is open.
   useEffect(() => {
@@ -207,6 +210,247 @@ function PilotKycView() {
   const hasFlagged = badDocs.length > 0;
   const reasonOk = reason.trim().length >= 5 || badDocs.some((id) => (docReasons[id] ?? '').trim().length >= 3);
 
+  const review =
+    !selectedId ? (
+      <p className="text-sm text-[var(--prila-muted)]">Pick a pilot on the left to see their documents.</p>
+    ) : detail.loading && !d ? (
+      <p className="text-sm text-[var(--prila-muted)]">Loading…</p>
+    ) : detail.error ? (
+      <p className="text-sm text-red-600">{detail.error}</p>
+    ) : d ? (
+      <div className="space-y-5">
+        <header className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-semibold">{d.name ?? 'No name'}</h2>
+            <p className="text-sm text-[var(--prila-muted)]">
+              {d.phone} · {d.city ?? 'No city'} · <span className="capitalize">{d.vehicleType}</span>
+            </p>
+            <p className="text-sm text-[var(--prila-muted)]">
+              Age {d.age ?? '—'}
+              {d.dob ? ` (${d.dob})` : ''} · Declared <span className="capitalize">{d.declaredGender ?? '—'}</span>
+              {d.referralCode ? ` · Referral ${d.referralCode}` : ''}
+            </p>
+            <p className="mt-2 inline-block rounded-lg border-2 border-slate-800 bg-amber-50 px-3 py-1 font-mono text-lg font-semibold tracking-widest">
+              {plate(d.vehicleNumber)}
+            </p>
+          </div>
+          <div className="text-right text-xs text-[var(--prila-muted)]">
+            Sent {when(d.submittedAt)}
+            {d.reviewedBy ? <div>Reviewed by {d.reviewedBy}</div> : null}
+          </div>
+        </header>
+
+        {d.status === 'pending' ? (
+          <div className="rounded-xl border-2 border-violet-300 p-3">
+            <label htmlFor="kyc-gender" className="block text-sm font-semibold">
+              Gender: verify against the Government ID and Live Selfie
+            </label>
+            <p className="text-xs text-[var(--prila-muted)]">
+              Pilot declared: <span className="font-semibold capitalize">{d.declaredGender ?? '—'}</span>
+            </p>
+            <p className="mb-2 text-xs text-[var(--prila-muted)]">
+              Only admins set this. Female pilots are the only ones offered Prila Shakthi rides. Gender locks after approval; later changes need an admin and are audit-logged.
+            </p>
+            <select
+              id="kyc-gender"
+              className="field"
+              value={gender}
+              onChange={(e) => setGender(e.target.value as typeof gender)}
+            >
+              <option value="">Select…</option>
+              <option value="female">Female</option>
+              <option value="male">Male</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+        ) : d.gender ? (
+          <p className="text-sm text-[var(--prila-muted)]">
+            Gender: <span className="capitalize">{d.gender}</span>
+          </p>
+        ) : null}
+
+        {d.missingRequired.length ? (
+          <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            Missing: {d.missingRequired.join(', ')}
+          </p>
+        ) : null}
+
+        {rejecting && !hasFlagged ? (
+          <p className="text-xs font-medium text-red-600">{PICK_DOC_HINT}</p>
+        ) : null}
+
+        <div className="grid gap-3 md:grid-cols-2">
+          {d.documents.map((doc) => {
+            const flagged = badDocs.includes(doc.docId) || (d.status === 'rejected' && d.rejectedDocs.includes(doc.docId));
+            const photo = (raw: string | null, side: string) => {
+              // Only https: document links are rendered or opened.
+              const url = safeDocUrl(raw);
+              return (
+              <button
+                type="button"
+                className="block aspect-[4/3] w-full overflow-hidden rounded-lg bg-slate-100"
+                onClick={() => (doc.isPdf ? url && window.open(url, '_blank', 'noopener,noreferrer') : url && setZoom({ src: url, label: `${doc.label} ${side}` }))}
+                aria-label={`Open ${doc.label} ${side}`}
+                disabled={!url}
+              >
+                {!raw ? (
+                  <span className="text-xs text-[var(--prila-muted)]">No file</span>
+                ) : !url ? (
+                  <span className="px-2 text-xs font-medium text-red-600" role="alert">{INSECURE_DOC_LABEL}</span>
+                ) : doc.isPdf ? (
+                  <span className="text-sm font-medium text-[var(--prila-purple)]">Download PDF</span>
+                ) : (
+                  <img src={url} alt={`${doc.label} ${side}`} className="h-full w-full object-cover" loading="lazy" />
+                )}
+              </button>
+              );
+            };
+            return (
+              <figure
+                key={doc.docId}
+                className={`space-y-2 rounded-xl border p-3 ${flagged ? 'border-red-400 ring-2 ring-red-200' : 'border-[var(--prila-border)]'}`}
+              >
+                <div className={`grid gap-2 ${doc.backUrl ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                  {photo(doc.url, doc.backUrl ? 'front' : '')}
+                  {doc.backUrl ? photo(doc.backUrl, 'back') : null}
+                </div>
+                <figcaption className="space-y-1 text-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold">{doc.label}</span>
+                    {rejecting ? (
+                      <label className="flex min-h-10 items-center gap-1.5 text-xs text-red-700">
+                        <input
+                          type="checkbox"
+                          className="accent-red-600"
+                          checked={badDocs.includes(doc.docId)}
+                          onChange={(e) =>
+                            setBadDocs((v) => (e.target.checked ? [...v, doc.docId] : v.filter((x) => x !== doc.docId)))
+                          }
+                        />
+                        Wrong
+                      </label>
+                    ) : null}
+                  </div>
+                  {doc.fields.length ? (
+                    <dl className="grid grid-cols-[auto_1fr] gap-x-3 text-xs">
+                      {doc.fields.map((f) => (
+                        <div key={f.field} className="contents">
+                          <dt className="text-[var(--prila-muted)]">{f.label}</dt>
+                          <dd className="font-mono">{f.value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  ) : null}
+                  {d.status === 'rejected' && doc.rejectReason && d.rejectedDocs.includes(doc.docId) ? (
+                    <p className="whitespace-pre-line text-xs text-red-700">Sent back: {doc.rejectReason}</p>
+                  ) : null}
+                  {rejecting && badDocs.includes(doc.docId) ? (
+                    <input
+                      className="field w-full"
+                      maxLength={300}
+                      placeholder={`Why is ${doc.label} wrong? (the pilot sees this)`}
+                      value={docReasons[doc.docId] ?? ''}
+                      onChange={(e) => setDocReasons((v) => ({ ...v, [doc.docId]: e.target.value }))}
+                    />
+                  ) : null}
+                </figcaption>
+              </figure>
+            );
+          })}
+        </div>
+
+        {d.payout ? (
+          <div className="rounded-xl border border-[var(--prila-border)] p-3 text-sm">
+            <div className="font-semibold">Payout</div>
+            <p className="text-[var(--prila-muted)]">
+              {d.payout.method === 'upi'
+                ? `UPI ${d.payout.upiId ?? ''}`
+                : `${d.payout.holderName ?? ''} · ${d.payout.ifsc ?? ''} · account ending ${d.payout.accountLast4 ?? ''}`}
+            </p>
+          </div>
+        ) : null}
+
+        {d.status === 'rejected' && d.rejectReason ? (
+          <p className="alert alert-danger whitespace-pre-line">Rejected: {d.rejectReason}</p>
+        ) : null}
+
+        {d.status === 'pending' ? (
+          rejecting ? (
+            <div className="space-y-3 rounded-2xl border border-red-200 bg-red-50/40 p-4">
+              <label htmlFor="kyc-reason" className="block text-sm font-semibold">
+                Why are you rejecting? <span className="text-red-600">(the pilot sees this; per-document reasons count too)</span>
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {QUICK_REASONS.map((q) => (
+                  <button
+                    key={q.label}
+                    type="button"
+                    className="btn btn-danger-soft btn-sm"
+                    title={q.en}
+                    onClick={() => setReason(quickReasonText(q))}
+                  >
+                    {q.label}
+                  </button>
+                ))}
+              </div>
+              <textarea
+                id="kyc-reason"
+                rows={3}
+                maxLength={500}
+                className="field field-bad w-full"
+                placeholder="e.g. RC photo is blurred — please upload a clear photo"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+              <p
+                id="kyc-reject-hint"
+                className={`text-xs ${hasFlagged ? 'text-[var(--prila-muted)]' : 'font-medium text-red-600'}`}
+              >
+                Tick “Wrong” on at least one document the pilot must upload again.
+              </p>
+              {err ? <p className="text-sm text-red-600">{err}</p> : null}
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  aria-describedby="kyc-reject-hint"
+                  disabled={busy || !hasFlagged || !reasonOk}
+                  onClick={() => void reject()}
+                >
+                  {busy ? 'Rejecting…' : 'Reject documents'}
+                </button>
+                <button type="button" className="btn btn-secondary" onClick={() => setRejecting(false)}>
+                  Back
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {err ? <p className="w-full text-sm text-red-600">{err}</p> : null}
+              <button
+                type="button"
+                className="btn btn-success"
+                disabled={busy}
+                onClick={() => setApproveOpen(true)}
+              >
+                Approve
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger-soft"
+                onClick={() => {
+                  setRejecting(true);
+                  setErr(null);
+                }}
+              >
+                Reject…
+              </button>
+            </div>
+          )
+        ) : null}
+      </div>
+    ) : null;
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -278,249 +522,11 @@ function PilotKycView() {
           ))}
         </ul>
 
-        <section className="surface min-h-[420px] p-5">
-          {!selectedId ? (
-            <p className="text-sm text-[var(--prila-muted)]">Pick a pilot on the left to see their documents.</p>
-          ) : detail.loading && !d ? (
-            <p className="text-sm text-[var(--prila-muted)]">Loading…</p>
-          ) : detail.error ? (
-            <p className="text-sm text-red-600">{detail.error}</p>
-          ) : d ? (
-            <div className="space-y-5">
-              <header className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h2 className="text-xl font-semibold">{d.name ?? 'No name'}</h2>
-                  <p className="text-sm text-[var(--prila-muted)]">
-                    {d.phone} · {d.city ?? 'No city'} · <span className="capitalize">{d.vehicleType}</span>
-                  </p>
-                  <p className="text-sm text-[var(--prila-muted)]">
-                    Age {d.age ?? '—'}
-                    {d.dob ? ` (${d.dob})` : ''} · Declared <span className="capitalize">{d.declaredGender ?? '—'}</span>
-                    {d.referralCode ? ` · Referral ${d.referralCode}` : ''}
-                  </p>
-                  <p className="mt-2 inline-block rounded-lg border-2 border-slate-800 bg-amber-50 px-3 py-1 font-mono text-lg font-semibold tracking-widest">
-                    {plate(d.vehicleNumber)}
-                  </p>
-                </div>
-                <div className="text-right text-xs text-[var(--prila-muted)]">
-                  Sent {when(d.submittedAt)}
-                  {d.reviewedBy ? <div>Reviewed by {d.reviewedBy}</div> : null}
-                </div>
-              </header>
-
-              {d.status === 'pending' ? (
-                <div className="rounded-xl border-2 border-violet-300 p-3">
-                  <label htmlFor="kyc-gender" className="block text-sm font-semibold">
-                    Gender: verify against the Government ID and Live Selfie
-                  </label>
-                  <p className="text-xs text-[var(--prila-muted)]">
-                    Pilot declared: <span className="font-semibold capitalize">{d.declaredGender ?? '—'}</span>
-                  </p>
-                  <p className="mb-2 text-xs text-[var(--prila-muted)]">
-                    Only admins set this. Female pilots are the only ones offered Prila Shakthi rides. Gender locks after approval; later changes need an admin and are audit-logged.
-                  </p>
-                  <select
-                    id="kyc-gender"
-                    className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                    value={gender}
-                    onChange={(e) => setGender(e.target.value as typeof gender)}
-                  >
-                    <option value="">Select…</option>
-                    <option value="female">Female</option>
-                    <option value="male">Male</option>
-                    <option value="other">Other</option>
-                  </select>
-                </div>
-              ) : d.gender ? (
-                <p className="text-sm text-[var(--prila-muted)]">
-                  Gender: <span className="capitalize">{d.gender}</span>
-                </p>
-              ) : null}
-
-              {d.missingRequired.length ? (
-                <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                  Missing: {d.missingRequired.join(', ')}
-                </p>
-              ) : null}
-
-              {rejecting && !hasFlagged ? (
-                <p className="text-xs font-medium text-red-600">{PICK_DOC_HINT}</p>
-              ) : null}
-
-              <div className="grid gap-3 md:grid-cols-2">
-                {d.documents.map((doc) => {
-                  const flagged = badDocs.includes(doc.docId) || (d.status === 'rejected' && d.rejectedDocs.includes(doc.docId));
-                  const photo = (raw: string | null, side: string) => {
-                    // Only https: document links are rendered or opened.
-                    const url = safeDocUrl(raw);
-                    return (
-                    <button
-                      type="button"
-                      className="block aspect-[4/3] w-full overflow-hidden rounded-lg bg-slate-100"
-                      onClick={() => (doc.isPdf ? url && window.open(url, '_blank', 'noopener,noreferrer') : url && setZoom({ src: url, label: `${doc.label} ${side}` }))}
-                      aria-label={`Open ${doc.label} ${side}`}
-                      disabled={!url}
-                    >
-                      {!raw ? (
-                        <span className="text-xs text-[var(--prila-muted)]">No file</span>
-                      ) : !url ? (
-                        <span className="px-2 text-xs font-medium text-red-600" role="alert">{INSECURE_DOC_LABEL}</span>
-                      ) : doc.isPdf ? (
-                        <span className="text-sm font-medium text-[var(--prila-purple)]">Open PDF ↗</span>
-                      ) : (
-                        <img src={url} alt={`${doc.label} ${side}`} className="h-full w-full object-cover" loading="lazy" />
-                      )}
-                    </button>
-                    );
-                  };
-                  return (
-                    <figure
-                      key={doc.docId}
-                      className={`space-y-2 rounded-xl border p-3 ${flagged ? 'border-red-400 ring-2 ring-red-200' : 'border-[var(--prila-border)]'}`}
-                    >
-                      <div className={`grid gap-2 ${doc.backUrl ? 'grid-cols-2' : 'grid-cols-1'}`}>
-                        {photo(doc.url, doc.backUrl ? 'front' : '')}
-                        {doc.backUrl ? photo(doc.backUrl, 'back') : null}
-                      </div>
-                      <figcaption className="space-y-1 text-sm">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold">{doc.label}</span>
-                          {rejecting ? (
-                            <label className="flex items-center gap-1 text-xs text-red-700">
-                              <input
-                                type="checkbox"
-                                className="accent-red-600"
-                                checked={badDocs.includes(doc.docId)}
-                                onChange={(e) =>
-                                  setBadDocs((v) => (e.target.checked ? [...v, doc.docId] : v.filter((x) => x !== doc.docId)))
-                                }
-                              />
-                              Wrong
-                            </label>
-                          ) : null}
-                        </div>
-                        {doc.fields.length ? (
-                          <dl className="grid grid-cols-[auto_1fr] gap-x-3 text-xs">
-                            {doc.fields.map((f) => (
-                              <div key={f.field} className="contents">
-                                <dt className="text-[var(--prila-muted)]">{f.label}</dt>
-                                <dd className="font-mono">{f.value}</dd>
-                              </div>
-                            ))}
-                          </dl>
-                        ) : null}
-                        {d.status === 'rejected' && doc.rejectReason && d.rejectedDocs.includes(doc.docId) ? (
-                          <p className="whitespace-pre-line text-xs text-red-700">Sent back: {doc.rejectReason}</p>
-                        ) : null}
-                        {rejecting && badDocs.includes(doc.docId) ? (
-                          <input
-                            className="field w-full"
-                            maxLength={300}
-                            placeholder={`Why is ${doc.label} wrong? (the pilot sees this)`}
-                            value={docReasons[doc.docId] ?? ''}
-                            onChange={(e) => setDocReasons((v) => ({ ...v, [doc.docId]: e.target.value }))}
-                          />
-                        ) : null}
-                      </figcaption>
-                    </figure>
-                  );
-                })}
-              </div>
-
-              {d.payout ? (
-                <div className="rounded-xl border border-[var(--prila-border)] p-3 text-sm">
-                  <div className="font-semibold">Payout</div>
-                  <p className="text-[var(--prila-muted)]">
-                    {d.payout.method === 'upi'
-                      ? `UPI ${d.payout.upiId ?? ''}`
-                      : `${d.payout.holderName ?? ''} · ${d.payout.ifsc ?? ''} · account ending ${d.payout.accountLast4 ?? ''}`}
-                  </p>
-                </div>
-              ) : null}
-
-              {d.status === 'rejected' && d.rejectReason ? (
-                <p className="alert alert-danger whitespace-pre-line">Rejected: {d.rejectReason}</p>
-              ) : null}
-
-              {d.status === 'pending' ? (
-                rejecting ? (
-                  <div className="space-y-3 rounded-2xl border border-red-200 bg-red-50/40 p-4">
-                    <label htmlFor="kyc-reason" className="block text-sm font-semibold">
-                      Why are you rejecting? <span className="text-red-600">(the pilot sees this; per-document reasons count too)</span>
-                    </label>
-                    <div className="flex flex-wrap gap-2">
-                      {QUICK_REASONS.map((q) => (
-                        <button
-                          key={q.label}
-                          type="button"
-                          className="btn btn-danger-soft btn-sm"
-                          title={q.en}
-                          onClick={() => setReason(quickReasonText(q))}
-                        >
-                          {q.label}
-                        </button>
-                      ))}
-                    </div>
-                    <textarea
-                      id="kyc-reason"
-                      rows={3}
-                      maxLength={500}
-                      className="field field-bad w-full"
-                      placeholder="e.g. RC photo is blurred — please upload a clear photo"
-                      value={reason}
-                      onChange={(e) => setReason(e.target.value)}
-                    />
-                    <p
-                      id="kyc-reject-hint"
-                      className={`text-xs ${hasFlagged ? 'text-[var(--prila-muted)]' : 'font-medium text-red-600'}`}
-                    >
-                      Tick “Wrong” on at least one document the pilot must upload again.
-                    </p>
-                    {err ? <p className="text-sm text-red-600">{err}</p> : null}
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        className="btn btn-danger"
-                        aria-describedby="kyc-reject-hint"
-                        disabled={busy || !hasFlagged || !reasonOk}
-                        onClick={() => void reject()}
-                      >
-                        {busy ? 'Rejecting…' : 'Reject documents'}
-                      </button>
-                      <button type="button" className="btn btn-secondary" onClick={() => setRejecting(false)}>
-                        Back
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex flex-wrap gap-2">
-                    {err ? <p className="w-full text-sm text-red-600">{err}</p> : null}
-                    <button
-                      type="button"
-                      className="btn btn-success"
-                      disabled={busy}
-                      onClick={() => setApproveOpen(true)}
-                    >
-                      Approve
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-danger-soft"
-                      onClick={() => {
-                        setRejecting(true);
-                        setErr(null);
-                      }}
-                    >
-                      Reject…
-                    </button>
-                  </div>
-                )
-              ) : null}
-            </div>
-          ) : null}
-        </section>
+        {isDesktop ? <section className="surface min-h-[420px] p-5">{review}</section> : null}
       </div>
-
+      <SlideOver open={!isDesktop && !!selectedId} title={d?.name ?? 'Review documents'} onClose={() => setSelectedId(null)}>
+        {review}
+      </SlideOver>
       {zoom ? <Lightbox src={zoom.src} label={zoom.label} onClose={() => setZoom(null)} /> : null}
 
       <ConfirmDialog
@@ -529,7 +535,7 @@ function PilotKycView() {
         body="They will be able to go online and take rides right away. Their selfie becomes the photo customers see."
         confirmLabel={busy ? 'Approving…' : 'Approve'}
         onCancel={() => setApproveOpen(false)}
-        onConfirm={() => void approve()}
+        onConfirm={() => approve()}
       />
     </div>
   );
@@ -545,7 +551,7 @@ export function KycReviewPage() {
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-semibold text-[var(--prila-ink)]">KYC review</h1>
       </div>
-      <div className="flex gap-4 overflow-x-auto border-b border-[var(--prila-border)] sm:gap-6" role="tablist" aria-label="KYC type">
+      <div className="flex gap-4 overflow-x-auto overflow-y-hidden border-b border-[var(--prila-border)] sm:gap-6" role="tablist" aria-label="KYC type">
         {([['pilot', 'Pilot KYC'], ['student', 'Student IDs']] as Array<[Section, string]>).map(([id, label]) => (
           <button
             key={id}

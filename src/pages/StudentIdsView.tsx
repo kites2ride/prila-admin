@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { RotateCw, X } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { SlideOver } from '../components/SlideOver';
 import { adminFetch, AdminApiError } from '../lib/adminFetch';
 import { formatRelative } from '../lib/format';
 import { useAdminQuery } from '../lib/useAdminQuery';
+import { useMediaQuery } from '../lib/useMediaQuery';
 import { INSECURE_DOC_LABEL, safeDocUrl } from '../lib/safeDocUrl';
 
 export const STUDENT_CHANGED_EVENT = 'prila:student-ids-changed';
@@ -157,6 +159,7 @@ export function StudentIdsView() {
 
   const items = list.data?.items ?? [];
   const row = items.find((r) => r.riderId === selectedId) ?? null;
+  const isWide = useMediaQuery('(min-width: 1280px)');
   const isPending = tab === 'pending';
   const total = list.data?.total ?? 0;
   const bulkCount = Math.min(total, BULK_APPROVE_MAX);
@@ -264,6 +267,108 @@ export function StudentIdsView() {
     }
   }
 
+  const panel = row ? (
+    <div className="space-y-4">
+      <header className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-xs uppercase tracking-wide text-[var(--prila-muted)]">Prila profile name</p>
+          <h2 className="text-2xl font-semibold">{row.fullName ?? 'No name set'}</h2>
+          <p className="text-sm text-[var(--prila-muted)]">
+            {row.phone} · Age {row.age ?? '—'} · {row.studentCollegeName ?? 'No college'}
+          </p>
+        </div>
+        {isWide ? (
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelectedId(null)} aria-label="Close review">
+            <X size={14} aria-hidden="true" />
+          </button>
+        ) : null}
+      </header>
+
+      <p className="text-xs text-[var(--prila-muted)]">Check the name on the card matches the profile name above.</p>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <IdPhoto
+          title="Front"
+          url={row.studentIdFrontUrl}
+          onZoom={() => safeDocUrl(row.studentIdFrontUrl) && setZoom({ src: safeDocUrl(row.studentIdFrontUrl)!, label: 'Front of ID' })}
+        />
+        <IdPhoto
+          title="Back"
+          url={row.studentIdBackUrl}
+          onZoom={() => safeDocUrl(row.studentIdBackUrl) && setZoom({ src: safeDocUrl(row.studentIdBackUrl)!, label: 'Back of ID' })}
+        />
+      </div>
+
+      {row.status === 'rejected' && row.studentRejectionReason ? (
+        <p className="alert alert-danger">Rejected: {row.studentRejectionReason}</p>
+      ) : null}
+      {row.status === 'approved' && row.studentVerifiedUntil ? (
+        <p className="text-sm text-emerald-800">Verified until {new Date(row.studentVerifiedUntil).toLocaleDateString('en-IN')}</p>
+      ) : null}
+
+      {row.status === 'pending' ? (
+        rejecting ? (
+          <div className="space-y-3 rounded-2xl border border-red-200 bg-red-50/40 p-4">
+            <p className="text-sm font-semibold">
+              Why are you rejecting? <span className="text-red-600">(the customer sees this)</span>
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {PRESET_REASONS.map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  aria-pressed={preset === q}
+                  className={`btn btn-sm ${preset === q ? 'btn-danger' : 'btn-danger-soft'}`}
+                  onClick={() => setPreset(preset === q ? null : q)}
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+            <input
+              className="field w-full"
+              maxLength={200}
+              placeholder="Optional note for the customer"
+              value={custom}
+              onChange={(e) => setCustom(e.target.value)}
+            />
+            {err ? <p className="text-sm text-red-600">{err}</p> : null}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={busy || reason.length < 3}
+                onClick={() => void review('reject')}
+              >
+                {busy ? 'Rejecting…' : 'Reject'}
+              </button>
+              <button type="button" className="btn btn-secondary" onClick={() => setRejecting(false)}>
+                Back
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {err ? <p className="w-full text-sm text-red-600">{err}</p> : null}
+            <button type="button" className="btn btn-success" disabled={busy} onClick={() => setApproveOpen(true)}>
+              Approve (1 Year)
+            </button>
+            <button
+              type="button"
+              className="btn btn-danger-soft"
+              onClick={() => {
+                setRejecting(true);
+                setErr(null);
+              }}
+            >
+              Reject
+            </button>
+          </div>
+        )
+      ) : null}
+    </div>
+  ) : null;
+
   return (
     <div className="space-y-4">
       {offersPaused ? (
@@ -315,9 +420,9 @@ export function StudentIdsView() {
       {msg ? <p className="rounded-xl bg-green-50 px-4 py-2 text-sm text-green-800">{msg}</p> : null}
       {list.error ? <p className="text-sm text-red-600">{list.error}</p> : null}
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_minmax(0,560px)]">
-        <div className="surface overflow-x-auto p-0">
-          <table className="w-full min-w-[760px] text-left text-sm">
+      <div className={`grid grid-cols-1 gap-4 ${panel ? 'xl:grid-cols-[1fr_minmax(0,560px)]' : ''}`}>
+        <div className="stack-box surface overflow-x-auto p-0">
+          <table className="stack-table w-full text-left text-sm">
             <thead className="border-b border-[var(--prila-border)] text-xs uppercase text-[var(--prila-muted)]">
               <tr>
                 {isPending ? (
@@ -353,7 +458,7 @@ export function StudentIdsView() {
                   }`}
                 >
                   {isPending ? (
-                    <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                    <td data-label="Select" className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                       <input
                         type="checkbox"
                         className="h-4 w-4"
@@ -364,7 +469,7 @@ export function StudentIdsView() {
                       />
                     </td>
                   ) : null}
-                  <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                  <td data-label="ID card" className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                     <button
                       type="button"
                       className="flex h-10 w-14 cursor-zoom-in items-center justify-center overflow-hidden rounded-md border border-[var(--prila-border)] bg-slate-100"
@@ -380,12 +485,12 @@ export function StudentIdsView() {
                       ) : null}
                     </button>
                   </td>
-                  <td className="px-4 py-3 font-semibold">{r.fullName ?? 'No name'}</td>
-                  <td className="px-4 py-3">{r.phone}</td>
-                  <td className="px-4 py-3">{r.age ?? '—'}</td>
-                  <td className="px-4 py-3">{r.studentCollegeName ?? '—'}</td>
-                  <td className="px-4 py-3 text-[var(--prila-muted)]">{formatRelative(r.studentSubmittedAt)}</td>
-                  <td className="px-4 py-3">
+                  <td data-label="Customer" className="px-4 py-3 font-semibold">{r.fullName ?? 'No name'}</td>
+                  <td data-label="Phone" className="px-4 py-3">{r.phone}</td>
+                  <td data-label="Age" className="px-4 py-3">{r.age ?? '—'}</td>
+                  <td data-label="College" className="px-4 py-3">{r.studentCollegeName ?? '—'}</td>
+                  <td data-label="Submitted" className="px-4 py-3 text-[var(--prila-muted)]">{formatRelative(r.studentSubmittedAt)}</td>
+                  <td data-label="Status" className="px-4 py-3">
                     <span className={`rounded-full px-2 py-0.5 text-xs font-semibold capitalize ${PILL[r.status] ?? ''}`}>{r.status}</span>
                   </td>
                 </tr>
@@ -394,107 +499,15 @@ export function StudentIdsView() {
           </table>
         </div>
 
-        {row ? (
-          <aside className="surface space-y-4 p-5" aria-label="Student ID review">
-            <header className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs uppercase tracking-wide text-[var(--prila-muted)]">Prila profile name</p>
-                <h2 className="text-2xl font-semibold">{row.fullName ?? 'No name set'}</h2>
-                <p className="text-sm text-[var(--prila-muted)]">
-                  {row.phone} · Age {row.age ?? '—'} · {row.studentCollegeName ?? 'No college'}
-                </p>
-              </div>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelectedId(null)} aria-label="Close review">
-                <X size={14} aria-hidden="true" />
-              </button>
-            </header>
-
-            <p className="text-xs text-[var(--prila-muted)]">Check the name on the card matches the profile name above.</p>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <IdPhoto
-                title="Front"
-                url={row.studentIdFrontUrl}
-                onZoom={() => safeDocUrl(row.studentIdFrontUrl) && setZoom({ src: safeDocUrl(row.studentIdFrontUrl)!, label: 'Front of ID' })}
-              />
-              <IdPhoto
-                title="Back"
-                url={row.studentIdBackUrl}
-                onZoom={() => safeDocUrl(row.studentIdBackUrl) && setZoom({ src: safeDocUrl(row.studentIdBackUrl)!, label: 'Back of ID' })}
-              />
-            </div>
-
-            {row.status === 'rejected' && row.studentRejectionReason ? (
-              <p className="alert alert-danger">Rejected: {row.studentRejectionReason}</p>
-            ) : null}
-            {row.status === 'approved' && row.studentVerifiedUntil ? (
-              <p className="text-sm text-emerald-800">Verified until {new Date(row.studentVerifiedUntil).toLocaleDateString('en-IN')}</p>
-            ) : null}
-
-            {row.status === 'pending' ? (
-              rejecting ? (
-                <div className="space-y-3 rounded-2xl border border-red-200 bg-red-50/40 p-4">
-                  <p className="text-sm font-semibold">
-                    Why are you rejecting? <span className="text-red-600">(the customer sees this)</span>
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {PRESET_REASONS.map((q) => (
-                      <button
-                        key={q}
-                        type="button"
-                        aria-pressed={preset === q}
-                        className={`btn btn-sm ${preset === q ? 'btn-danger' : 'btn-danger-soft'}`}
-                        onClick={() => setPreset(preset === q ? null : q)}
-                      >
-                        {q}
-                      </button>
-                    ))}
-                  </div>
-                  <input
-                    className="field w-full"
-                    maxLength={200}
-                    placeholder="Optional note for the customer"
-                    value={custom}
-                    onChange={(e) => setCustom(e.target.value)}
-                  />
-                  {err ? <p className="text-sm text-red-600">{err}</p> : null}
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      className="btn btn-danger"
-                      disabled={busy || reason.length < 3}
-                      onClick={() => void review('reject')}
-                    >
-                      {busy ? 'Rejecting…' : 'Reject'}
-                    </button>
-                    <button type="button" className="btn btn-secondary" onClick={() => setRejecting(false)}>
-                      Back
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  {err ? <p className="w-full text-sm text-red-600">{err}</p> : null}
-                  <button type="button" className="btn btn-success" disabled={busy} onClick={() => setApproveOpen(true)}>
-                    Approve (1 Year)
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-danger-soft"
-                    onClick={() => {
-                      setRejecting(true);
-                      setErr(null);
-                    }}
-                  >
-                    Reject
-                  </button>
-                </div>
-              )
-            ) : null}
+        {isWide && panel ? (
+          <aside className="surface p-5" aria-label="Student ID review">
+            {panel}
           </aside>
         ) : null}
       </div>
-
+      <SlideOver open={!isWide && !!row} title={row?.fullName ?? 'Student ID review'} onClose={() => setSelectedId(null)}>
+        {panel}
+      </SlideOver>
       {zoom ? <Lightbox src={zoom.src} label={zoom.label} onClose={() => setZoom(null)} /> : null}
 
       <ConfirmDialog
@@ -509,7 +522,7 @@ export function StudentIdsView() {
         }
         confirmLabel={bulkBusy ? 'Approving…' : 'Approve'}
         onCancel={() => !bulkBusy && setBulkAsk(null)}
-        onConfirm={() => void bulkApprove()}
+        onConfirm={() => bulkApprove()}
       />
 
       <ConfirmDialog
@@ -518,7 +531,7 @@ export function StudentIdsView() {
         body="Student coupons unlock for 1 year and the customer is notified."
         confirmLabel={busy ? 'Approving…' : 'Approve (1 Year)'}
         onCancel={() => setApproveOpen(false)}
-        onConfirm={() => void review('approve')}
+        onConfirm={() => review('approve')}
       />
     </div>
   );

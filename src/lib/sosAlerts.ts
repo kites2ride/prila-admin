@@ -134,8 +134,6 @@ type Snapshot = {
   openCount: number;
   openAlerts: SosAlert[];
   muted: boolean;
-  /** True once the browser lets us play sound (after the first user gesture). */
-  audioReady: boolean;
   socketUp: boolean;
   /** Bumped whenever the set of alerts changes so list pages can reload. */
   rev: number;
@@ -149,7 +147,7 @@ function readMuted(): boolean {
   }
 }
 
-let snap: Snapshot = { live: {}, openCount: 0, openAlerts: [], muted: readMuted(), audioReady: false, socketUp: false, rev: 0 };
+let snap: Snapshot = { live: {}, openCount: 0, openAlerts: [], muted: readMuted(), socketUp: false, rev: 0 };
 const listeners = new Set<() => void>();
 
 function commit(next: Partial<Snapshot>, bump = false) {
@@ -248,14 +246,7 @@ function ensureAudio(): AudioContext | null {
 }
 
 function armAudio() {
-  const ctx = ensureAudio();
-  if (!ctx) return;
-  void ctx.resume().then(
-    () => {
-      if (!snap.audioReady && ctx.state === 'running') commit({ audioReady: true });
-    },
-    () => undefined,
-  );
+  void ensureAudio()?.resume().catch(() => undefined);
 }
 
 /** Three short two-tone pulses (siren-ish, about 1.4 s). Silent when muted or before the first user gesture. */

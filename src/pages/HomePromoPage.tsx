@@ -736,7 +736,7 @@ export function HomePromoPage() {
         body={confirmBody}
         confirmLabel={saving ? 'Saving…' : 'Save changes'}
         onCancel={() => !saving && setConfirmOpen(false)}
-        onConfirm={() => void save()}
+        onConfirm={() => save()}
       />
     </div>
   );

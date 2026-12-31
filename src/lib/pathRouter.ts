@@ -4,6 +4,7 @@ export type RouteId =
   | 'kyc'
   | 'app-config'
   | 'support'
+  | 'support-tickets'
   | 'support-settings'
   | 'referrals'
   | 'maintenance'
@@ -59,6 +60,7 @@ const ROUTES: RouteId[] = [
   'nudges',
   'sos',
   'support',
+  'support-tickets',
   'support-settings',
   'referrals',
   'maintenance',

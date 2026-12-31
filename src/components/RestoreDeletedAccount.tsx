@@ -192,7 +192,7 @@ export function RestoreDeletedAccount() {
         title="Restore this deleted account?"
         body={`${showPhone} will be able to sign in again with OTP. Name and saved places erased at deletion do not come back. This uses the number's only restore: if the customer deletes again, it is permanent. Recorded in the audit log.`}
         confirmLabel="Restore account"
-        onConfirm={() => void restore()}
+        onConfirm={() => restore()}
         onCancel={() => setConfirm(false)}
       />
     </section>

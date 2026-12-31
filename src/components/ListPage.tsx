@@ -10,6 +10,8 @@ type Props = {
   limit: number;
   total: number;
   onPage: (page: number) => void;
+  /** Shows a "Rows per page" select under the list. */
+  onLimit?: (limit: number) => void;
   loading?: boolean;
   error?: string | null;
   description?: string;
@@ -23,6 +25,7 @@ export function ListPage({
   limit,
   total,
   onPage,
+  onLimit,
   loading,
   error,
   description,
@@ -56,7 +59,7 @@ export function ListPage({
       ) : (
         children
       )}
-      {total > 0 ? <Pager page={page} limit={limit} total={total} onPage={onPage} /> : null}
+      {total > 0 ? <Pager page={page} limit={limit} total={total} onPage={onPage} onLimit={onLimit} /> : null}
     </div>
   );
 }

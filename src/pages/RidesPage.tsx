@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ListPage } from '../components/ListPage';
 import { StatusBadge, statusLabel } from '../components/ui';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -40,9 +40,23 @@ type RideRow = {
     resolvedAt?: string | null;
     resolvedBy?: string | null;
     resolutionNote?: string | null;
+    /** While open: exactly what resolving would move. After: what was moved. Missing on an older backend. */
+    disputedPaise?: number | null;
   } | null;
   pilotCancelCount?: number;
+  /** Late-cancel fee of a cancelled ride. Status is missing while the switch "Collect late-cancel fees" was off. */
+  cancellationFeePaise?: number | null;
+  cancelFeeStatus?: 'due' | 'billed' | 'collected' | 'waived' | null;
+  /** Earlier cancel fees inside this ride's fare. */
+  fare?: { cancelDuesPaise?: number | null } | null;
 };
+
+const CANCEL_FEE_TEXT = {
+  due: 'will be added to the next ride',
+  billed: 'added to a later ride, not collected yet',
+  collected: 'collected',
+  waived: 'waived',
+} as const;
 
 /** Statuses after which nothing more happens. Anything else is a live ride. */
 const TERMINAL = ['completed', 'paid', 'cancelled_by_rider', 'cancelled_by_pilot', 'cancelled_by_system', 'no_pilot_found'];
@@ -95,6 +109,45 @@ type RideList = {
   total: number;
 };
 
+/** Wording of the "Mark resolved" confirmation: the exact amount and what happens to the pilot's dues. */
+function resolveDialogText(
+  outcome: '' | 'collected' | 'waived',
+  paise: number | null | undefined,
+): { title: string; body: string; confirmLabel: string } {
+  const collected = outcome === 'collected';
+  if (paise == null) {
+    return {
+      title: collected ? "Add the disputed amount to the pilot's dues?" : 'Waive the disputed amount?',
+      body:
+        'The exact amount is unavailable: the server did not send it. ' +
+        (collected
+          ? "Whatever is held for this ride will be ADDED to the pilot's platform dues, and the pilot will owe it to Prila."
+          : 'Whatever is held for this ride will be cleared, and the pilot will owe nothing for it.') +
+        '\nThis cannot be undone here.',
+      confirmLabel: collected ? 'Add to dues' : 'Waive',
+    };
+  }
+  if (paise === 0) {
+    return {
+      title: 'Close this payment issue?',
+      body: 'Disputed amount: ₹0. Nothing is held for this ride, no dues will change. The issue is only marked resolved.',
+      confirmLabel: 'Mark resolved',
+    };
+  }
+  const amount = formatInr(paise);
+  return collected
+    ? {
+        title: `Add ${amount} to the pilot's dues?`,
+        body: `${amount} will be ADDED to this pilot's platform dues. The pilot received the cash, so they owe Prila this commission.\nThis cannot be undone here.`,
+        confirmLabel: `Add ${amount} to dues`,
+      }
+    : {
+        title: `Waive ${amount}?`,
+        body: `The disputed ${amount} will be cleared. The pilot will owe Prila nothing for it, and their platform dues do not go up.\nThis cannot be undone here.`,
+        confirmLabel: `Waive ${amount}`,
+      };
+}
+
 export function RidesPage() {
   const [page, setPage] = useStickyState('rides_page', 1);
   const [status, setStatus] = useStickyState('rides_status', '');
@@ -103,9 +156,10 @@ export function RidesPage() {
   const [cancelReason, setCancelReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
-  const [outcome, setOutcome] = useState<'collected' | 'waived'>('collected');
+  const [outcome, setOutcome] = useState<'' | 'collected' | 'waived'>('');
+  const [resolveOpen, setResolveOpen] = useState(false);
   const [resolveErr, setResolveErr] = useState<string | null>(null);
-  const limit = 20;
+  const [limit, setLimit] = useStickyState('rides_limit', 20);
 
   const qs = new URLSearchParams({ page: String(page), limit: String(limit) });
   const issues = status === ISSUE_FILTER;
@@ -115,13 +169,50 @@ export function RidesPage() {
   );
 
   const [actionErr, setActionErr] = useState<string | null>(null);
+  const [waiveOpen, setWaiveOpen] = useState(false);
+  const [waiveNote, setWaiveNote] = useState('');
 
-  async function resolveIssue() {
+  // A note or outcome chosen for one ride must never carry over to the next one opened.
+  useEffect(() => {
+    setNote('');
+    setOutcome('');
+    setResolveErr(null);
+    setResolveOpen(false);
+    setWaiveOpen(false);
+    setWaiveNote('');
+  }, [selectedId]);
+
+  async function waiveFee() {
     if (!selectedId) return;
+    try {
+      await adminFetch(`/admin/rides/${selectedId}/cancel-fee/waive`, {
+        method: 'POST',
+        body: JSON.stringify({ note: waiveNote.trim() }),
+      });
+      setActionErr(null);
+    } catch (e) {
+      setActionErr(e instanceof Error ? e.message : 'Could not waive the fee');
+    }
+    setWaiveOpen(false);
+    setWaiveNote('');
+    detail.reload();
+  }
+
+  function askResolve() {
+    if (!outcome) {
+      setResolveErr('Choose an outcome.');
+      return;
+    }
     if (note.trim().length < 3) {
       setResolveErr('Write what happened (e.g. "Sender paid by UPI").');
       return;
     }
+    setResolveErr(null);
+    setResolveOpen(true);
+  }
+
+  async function resolveIssue() {
+    if (!selectedId || !outcome) return;
     setBusy(true);
     setResolveErr(null);
     try {
@@ -130,23 +221,33 @@ export function RidesPage() {
         body: JSON.stringify({ note: note.trim(), outcome }),
       });
       setNote('');
-      setOutcome('collected');
+      setOutcome('');
       reload();
       detail.reload();
     } catch (e) {
       if (e instanceof AdminApiError && e.status === 409) {
-        setResolveErr('This ride was changed by someone else. It was refreshed: check it before trying again.');
+        setResolveErr(
+          e.code === 'PAYMENT_ISSUE_CONFLICT'
+            ? e.message
+            : 'This ride was changed by someone else. It was refreshed: check it before trying again.',
+        );
         reload();
         detail.reload();
       } else {
         setResolveErr(e instanceof Error ? e.message : 'Could not save');
       }
     } finally {
+      setResolveOpen(false);
       setBusy(false);
     }
   }
 
   const detail = useAdminQuery<RideRow>(selectedId ? `/admin/rides/${selectedId}` : null);
+
+  // The query keeps showing the previous ride until the next one loads; never confirm money on that ride's amount.
+  const detailReady = !detail.loading && !detail.error && detail.data?.id === selectedId;
+  const disputedPaise = detail.data?.paymentIssue?.disputedPaise;
+  const resolveText = resolveDialogText(outcome, disputedPaise);
 
   function closeCancel() {
     setCancelOpen(false);
@@ -191,6 +292,10 @@ export function RidesPage() {
         limit={limit}
         total={data?.total ?? 0}
         onPage={setPage}
+        onLimit={(n) => {
+          setLimit(n);
+          setPage(1);
+        }}
         loading={loading}
         error={error}
         filters={
@@ -372,7 +477,30 @@ export function RidesPage() {
                       .join(' · ')}
                     {detail.data.payAt ? ` · parcel, pay at ${detail.data.payAt}` : ''}
                   </div>
+                  {detail.data.fare?.cancelDuesPaise ? (
+                    <div className="text-xs text-slate-500">
+                      Includes {formatInr(detail.data.fare.cancelDuesPaise)} for an earlier late cancellation (goes to Prila)
+                    </div>
+                  ) : null}
                 </div>
+                {detail.data.cancellationFeePaise && detail.data.cancelFeeStatus ? (
+                  <div>
+                    <span className="text-slate-500">Cancellation fee</span>
+                    <div>
+                      {formatInr(detail.data.cancellationFeePaise)} · {CANCEL_FEE_TEXT[detail.data.cancelFeeStatus]}
+                    </div>
+                    {detail.data.cancelFeeStatus === 'due' || detail.data.cancelFeeStatus === 'billed' ? (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm mt-2"
+                        disabled={busy || !detailReady}
+                        onClick={() => setWaiveOpen(true)}
+                      >
+                        Waive fee
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
                 {detail.data.pilotCancelCount ? (
                   <div className="rounded-xl bg-slate-50 p-3 text-slate-700">
                     {detail.data.pilotCancelCount === 1 ? 'A pilot' : `${detail.data.pilotCancelCount} pilots`} cancelled
@@ -413,21 +541,25 @@ export function RidesPage() {
                           id="resolve-outcome"
                           className="field w-full"
                           value={outcome}
-                          onChange={(e) => setOutcome(e.target.value as 'collected' | 'waived')}
+                          onChange={(e) => setOutcome(e.target.value as '' | 'collected' | 'waived')}
                         >
-                          <option value="collected">Collected — cash was received</option>
-                          <option value="waived">Waived — forgive the pilot's disputed dues</option>
+                          <option value="" disabled>
+                            Choose an outcome
+                          </option>
+                          <option value="collected">Collected: add amount to pilot's dues</option>
+                          <option value="waived">Waived: clear it, pilot owes nothing</option>
                         </select>
                         <p className="text-xs text-amber-800">
-                          Collected: the cash was recovered, so the pilot's disputed dues are cleared normally. Waived:
-                          the cash is written off and the pilot's disputed dues are forgiven.
+                          Collected: the pilot received the cash, so they owe Prila's commission. The disputed amount
+                          {disputedPaise == null ? '' : ` (${formatInr(disputedPaise)})`} is added to their platform dues.
+                          Waived: the disputed amount is cleared and the pilot owes nothing for it.
                         </p>
                         {resolveErr ? <p className="text-xs text-red-600">{resolveErr}</p> : null}
                         <button
                           type="button"
                           className="btn btn-warn btn-sm"
-                          disabled={busy}
-                          onClick={() => void resolveIssue()}
+                          disabled={busy || !detailReady}
+                          onClick={askResolve}
                         >
                           Mark resolved
                         </button>
@@ -503,13 +635,44 @@ export function RidesPage() {
       ) : null}
 
       <ConfirmDialog
+        open={resolveOpen}
+        title={resolveText.title}
+        body={resolveText.body}
+        confirmLabel={resolveText.confirmLabel}
+        onCancel={() => setResolveOpen(false)}
+        onConfirm={() => resolveIssue()}
+      />
+      <ConfirmDialog
+        open={waiveOpen}
+        title="Waive this cancellation fee?"
+        body={`The customer will not have to pay ${formatInr(detail.data?.cancellationFeePaise ?? 0)}. This cannot be undone.`}
+        confirmLabel="Waive fee"
+        confirmDisabled={waiveNote.trim().length < 3}
+        onCancel={() => setWaiveOpen(false)}
+        onConfirm={waiveFee}
+      >
+        <div className="mt-4">
+          <label htmlFor="waive-note" className="text-xs text-slate-600">
+            Reason (required, saved in the audit log)
+          </label>
+          <input
+            id="waive-note"
+            className="field mt-1 w-full"
+            maxLength={300}
+            autoComplete="off"
+            value={waiveNote}
+            onChange={(e) => setWaiveNote(e.target.value)}
+          />
+        </div>
+      </ConfirmDialog>
+      <ConfirmDialog
         open={cancelOpen}
         title="Cancel this ride?"
         body="This ends the ride now, frees the pilot and tells the customer. No cancellation fee is charged. It cannot be undone."
         confirmLabel={busy ? 'Cancelling…' : 'Cancel ride'}
         danger
         onCancel={closeCancel}
-        onConfirm={() => void confirmCancel()}
+        onConfirm={() => confirmCancel()}
       >
         <div className="mt-4">
           <label htmlFor="cancel-reason" className="text-xs text-slate-600">

@@ -27,6 +27,7 @@ import { ReportsPage } from './pages/ReportsPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { NudgesPage } from './pages/NudgesPage';
 import { SosPage } from './pages/SosPage';
+import { SupportTicketsPage } from './pages/SupportTicketsPage';
 import { HomePromoPage } from './pages/HomePromoPage';
 import { CouponsPage } from './pages/CouponsPage';
 import { AdsPage } from './pages/AdsPage';
@@ -121,6 +122,8 @@ function renderPage(route: RouteId) {
       return <NudgesPage />;
     case 'sos':
       return <SosPage />;
+    case 'support-tickets':
+      return <SupportTicketsPage />;
     case 'support':
       return (
         <SettingsConfigPage

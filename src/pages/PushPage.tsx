@@ -241,13 +241,13 @@ export function PushPage() {
         body={`Send notification to all subscribed ${cityName} ${audienceWord} (${targetTopics.join(', ')})?${urgent && quiet ? ' This is marked urgent and bypasses quiet hours.' : ''}`}
         confirmLabel={busy ? 'Sending…' : 'Send now'}
         onCancel={() => (busy ? undefined : setConfirmOpen(false))}
-        onConfirm={() => void send()}
+        onConfirm={() => send()}
       />
 
       <section className="space-y-2">
         <h2 className="text-lg font-semibold text-[var(--prila-ink)]">Recent topic pushes</h2>
-        <div className="surface overflow-x-auto p-0">
-          <table className="w-full min-w-[560px] text-left text-sm">
+        <div className="stack-box surface overflow-x-auto p-0">
+          <table className="stack-table w-full text-left text-sm">
             <thead className="border-b border-[var(--prila-border)] text-xs uppercase text-[var(--prila-muted)]">
               <tr>
                 <th className="px-4 py-2 font-medium">When</th>
@@ -266,24 +266,24 @@ export function PushPage() {
               ) : null}
               {history.data?.items.map((h) => (
                 <tr key={h.id} className="border-b border-[var(--prila-border)] align-top last:border-0">
-                  <td className="whitespace-nowrap px-4 py-2 text-[var(--prila-muted)]">
+                  <td data-label="When" className="whitespace-nowrap px-4 py-2 text-[var(--prila-muted)]">
                     {formatRelative(h.createdAt)}
                     <div className="text-xs">{h.adminId}</div>
                   </td>
-                  <td className="px-4 py-2">
+                  <td data-label="Topic" className="px-4 py-2">
                     {h.topics.map((t) => (
                       <div key={t} className="font-mono text-xs text-slate-600">
                         {t}
                       </div>
                     ))}
                   </td>
-                  <td className="px-4 py-2">
+                  <td data-label="Message" data-wide className="px-4 py-2">
                     <div className="font-medium">{h.title}</div>
                     <div className="text-xs text-[var(--prila-muted)]">{h.body}</div>
                     {h.deepLink ? <div className="text-xs text-[var(--prila-muted)]">Opens: {h.deepLink}</div> : null}
                     {h.urgentOverride ? <div className="text-xs font-semibold text-amber-700">Urgent override</div> : null}
                   </td>
-                  <td className="px-4 py-2">
+                  <td data-label="Result" className="px-4 py-2">
                     <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${h.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`}>
                       {h.ok ? 'Sent' : 'Failed'}
                     </span>

@@ -357,7 +357,7 @@ export function AppUpdatePage() {
         requireText={forcing.length ? 'FORCE UPDATE' : undefined}
         danger={forcing.length > 0}
         onCancel={() => !saving && setConfirmOpen(false)}
-        onConfirm={() => void save()}
+        onConfirm={() => save()}
       />
     </div>
   );

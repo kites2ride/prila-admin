@@ -25,6 +25,7 @@ type ConfigValue = {
   studentPromptMaxAge?: number;
   studentPerkSlides?: PerkSlide[];
   differentRideOtpPerRide?: boolean;
+  collectCancelFees?: boolean;
   /** Owned by Growth -> Coupons. Carried through untouched so saving App config never resets it. */
   couponsEnabled?: boolean;
   languages?: string[];
@@ -63,6 +64,7 @@ type Form = {
   studentPromptMaxAge: string;
   perkSlides: PerkSlide[];
   differentRideOtpPerRide: boolean;
+  collectCancelFees: boolean;
   couponsEnabled: boolean;
   flags: Record<string, boolean>;
   languages: string[];
@@ -90,7 +92,8 @@ function fromServer(meta: Meta, v: ConfigValue): Form {
     studentOffersEnabled: v.studentOffersEnabled ?? true,
     studentPromptMaxAge: String(v.studentPromptMaxAge ?? 24),
     perkSlides: (v.studentPerkSlides ?? []).map((x) => ({ ...x })),
-    differentRideOtpPerRide: v.differentRideOtpPerRide ?? false,
+    differentRideOtpPerRide: v.differentRideOtpPerRide ?? true,
+    collectCancelFees: v.collectCancelFees ?? false,
     couponsEnabled: v.couponsEnabled ?? false,
     flags,
     languages: v.languages ?? ['en'],
@@ -123,6 +126,7 @@ function toServer(app: AppKey, f: Form): ConfigValue {
         ...(x.imageUrl?.trim() ? { imageUrl: x.imageUrl.trim() } : {}),
       })),
       differentRideOtpPerRide: f.differentRideOtpPerRide,
+      collectCancelFees: f.collectCancelFees,
       couponsEnabled: f.couponsEnabled,
       languages: f.languages,
       home: {
@@ -241,6 +245,7 @@ function flat(app: AppKey, f: Form, m: Meta): Record<string, string> {
     o['Student prompt max age'] = f.studentPromptMaxAge;
     o['Student perk slides'] = f.perkSlides.map((x) => `${x.title}${x.imageUrl ? ' [custom image]' : ''}`).join(' | ');
     o['Different ride OTP per ride'] = f.differentRideOtpPerRide ? 'ON' : 'off';
+    o['Collect late-cancel fees'] = f.collectCancelFees ? 'ON' : 'off';
   } else {
     o['Location interval'] = `${f.intervalSec}s`;
     o['Location distance filter'] = `${f.distanceM}m`;
@@ -415,6 +420,11 @@ function AppConfigEditor({ app, onDirty }: { app: AppKey; onDirty: (d: boolean) 
                 <div className="min-w-0">
                   <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-800">
                     {m?.label ?? k}
+                    {m?.risk ? (
+                      <span className="badge badge-warn">
+                        {RISK_LABEL[m.risk]}
+                      </span>
+                    ) : null}
                     {!m ? (
                       <span className="badge">
                         Not in catalog
@@ -426,11 +436,6 @@ function AppConfigEditor({ app, onDirty }: { app: AppKey; onDirty: (d: boolean) 
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
-                  {m?.risk ? (
-                    <span className="badge badge-warn">
-                      {RISK_LABEL[m.risk]}
-                    </span>
-                  ) : null}
                   <Toggle
                     checked={form.flags[k] === true}
                     label={`${m?.label ?? k} flag`}
@@ -618,6 +623,15 @@ function AppConfigEditor({ app, onDirty }: { app: AppKey; onDirty: (d: boolean) 
             </div>
             <Toggle checked={form.differentRideOtpPerRide} label="Different ride OTP per ride" onChange={(v) => patch({ differentRideOtpPerRide: v })} />
           </div>
+          <div className="flex items-center justify-between gap-4 border-t border-slate-200 pt-4">
+            <div>
+              <p className="text-sm font-medium text-slate-800">Collect late-cancel fees</p>
+              <p className="text-xs text-slate-500">
+                ON: a customer who cancels late pays the cancellation fee (Services & fares) with their next ride. The pilot collects it in cash and owes it to Prila. Only cancellations made while this is on are charged. Turn it on only when most customers have the app version that shows the fee before booking.
+              </p>
+            </div>
+            <Toggle checked={form.collectCancelFees} label="Collect late-cancel fees" onChange={(v) => patch({ collectCancelFees: v })} />
+          </div>
         </Card>
       ) : (
         <>
@@ -679,7 +693,7 @@ function AppConfigEditor({ app, onDirty }: { app: AppKey; onDirty: (d: boolean) 
                     {docs.map((d, i) => {
                       const re = (rowErr as Record<number, { id?: string; label?: string }>)[i];
                       return (
-                        <div key={i} className="grid grid-cols-[110px_1fr_auto_auto] items-start gap-2">
+                        <div key={i} className="grid grid-cols-2 items-start gap-2 border-b border-slate-100 pb-2 last:border-0 sm:grid-cols-[110px_1fr_auto_auto] sm:border-0 sm:pb-0">
                           <div>
                             <select
                               aria-label={`${v} document ${i + 1} id`}
@@ -724,7 +738,7 @@ function AppConfigEditor({ app, onDirty }: { app: AppKey; onDirty: (d: boolean) 
                             type="button"
                             aria-label={`Remove ${v} document ${i + 1}`}
                             onClick={() => patch({ kyc: { ...form.kyc, [v]: docs.filter((_, k) => k !== i) } })}
-                            className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-red-600"
+                            className="justify-self-end rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-red-600"
                           >
                             Remove
                           </button>
@@ -758,7 +772,7 @@ function AppConfigEditor({ app, onDirty }: { app: AppKey; onDirty: (d: boolean) 
         body={confirmBody}
         confirmLabel={saving ? 'Saving…' : 'Save changes'}
         onCancel={() => !saving && setConfirmOpen(false)}
-        onConfirm={() => void save()}
+        onConfirm={() => save()}
       />
     </div>
   );

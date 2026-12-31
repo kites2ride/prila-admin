@@ -425,12 +425,12 @@ export function BroadcastPage() {
         </aside>
       </div>
 
-      <section className="surface overflow-x-auto">
+      <section className="surface overflow-hidden">
         <div className="px-4 pt-4">
           <h2 className="text-[15px] font-semibold text-[var(--prila-ink)]">Campaign history</h2>
         </div>
         {history.error ? <div className="alert alert-danger m-4">{history.error}</div> : null}
-        <div className="overflow-x-auto"><table className="mt-3 min-w-full text-left text-sm">
+        <div className="stack-box overflow-x-auto"><table className="stack-table mt-3 min-w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs text-slate-500">
             <tr>
               <th className="px-4 py-3">When</th>
@@ -448,27 +448,27 @@ export function BroadcastPage() {
               const rate = c.totalTargeted > 0 ? Math.round((c.successCount / c.totalTargeted) * 100) : null;
               return (
                 <tr key={c.id} className="border-t border-slate-100">
-                  <td className="whitespace-nowrap px-4 py-3 text-slate-500">
+                  <td data-label="When" className="whitespace-nowrap px-4 py-3 text-slate-500">
                     {c.status === 'scheduled' && c.scheduledAt ? formatDateTime(c.scheduledAt) : formatDateTime(c.createdAt)}
                   </td>
-                  <td className="px-4 py-3">
+                  <td data-label="Status" className="px-4 py-3">
                     <span className={`badge ${STATUS_BADGE[c.status]?.cls ?? ''}`} title={c.failureReason ?? undefined}>
                       {STATUS_BADGE[c.status]?.label ?? c.status}
                     </span>
                   </td>
-                  <td className="px-4 py-3">
+                  <td data-label="Audience" className="px-4 py-3">
                     {AUDIENCE_LABEL[c.audience] ?? c.audience}
                     {c.targetPhone ? <span className="ml-1 text-slate-400">+91 {c.targetPhone}</span> : null}
                     {c.areaFilter?.cityId ? <span className="ml-1 text-slate-400">· {cityName(c.areaFilter.cityId)}</span> : null}
                     {c.areaFilter?.radiusKm ? <span className="ml-1 text-slate-400">· {c.areaFilter.radiusKm} km radius</span> : null}
                   </td>
-                  <td className="max-w-[260px] truncate px-4 py-3">{c.title}</td>
-                  <td className="px-4 py-3 text-right tabular-nums">{formatNumber(c.successCount)}</td>
-                  <td className="px-4 py-3 text-right tabular-nums">{formatNumber(c.failureCount)}</td>
-                  <td className="px-4 py-3 text-right tabular-nums">{rate === null ? '—' : `${rate}%`}</td>
-                  <td className="px-4 py-3 text-right">
+                  <td data-label="Title" data-wide className="max-w-[260px] truncate px-4 py-3">{c.title}</td>
+                  <td data-label="Sent" className="px-4 py-3 text-right tabular-nums">{formatNumber(c.successCount)}</td>
+                  <td data-label="Failed" className="px-4 py-3 text-right tabular-nums">{formatNumber(c.failureCount)}</td>
+                  <td data-label="Delivery" className="px-4 py-3 text-right tabular-nums">{rate === null ? '—' : `${rate}%`}</td>
+                  <td data-wide className="px-4 py-3 text-right">
                     {c.status === 'scheduled' ? (
-                      <button type="button" className="btn" onClick={() => setCancelId(c.id)}>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setCancelId(c.id)}>
                         Cancel
                       </button>
                     ) : null}
@@ -493,7 +493,7 @@ export function BroadcastPage() {
         body={confirmBody}
         confirmLabel={timing === 'later' ? 'Schedule' : preview && preview.devices === 0 ? 'Send anyway' : 'Send now'}
         onCancel={() => setPreview(null)}
-        onConfirm={() => void send()}
+        onConfirm={() => send()}
       />
       <ConfirmDialog
         open={cancelId !== null}
@@ -502,7 +502,7 @@ export function BroadcastPage() {
         confirmLabel="Cancel campaign"
         danger
         onCancel={() => setCancelId(null)}
-        onConfirm={() => void cancelCampaign()}
+        onConfirm={() => cancelCampaign()}
       />
     </div>
   );

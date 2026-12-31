@@ -87,8 +87,8 @@ export function AnalyticsPage() {
         loading={loading}
         error={error}
       >
-        <div className="surface overflow-x-auto">
-          <table className="min-w-full text-left text-sm">
+        <div className="stack-box surface overflow-x-auto">
+          <table className="stack-table min-w-full text-left text-sm">
             <thead className="bg-[var(--prila-bg)] text-xs text-[var(--prila-muted)]">
               <tr>
                 <th className="px-4 py-3">When</th>
@@ -100,12 +100,12 @@ export function AnalyticsPage() {
             <tbody>
               {(data?.items ?? []).map((row) => (
                 <tr key={row.id} className="border-t border-[var(--prila-border)]">
-                  <td className="px-4 py-3 text-[var(--prila-muted)] whitespace-nowrap">
+                  <td data-label="When" className="px-4 py-3 text-[var(--prila-muted)] whitespace-nowrap">
                     {row.at ? formatDateTime(row.at) : '—'}
                   </td>
-                  <td className="px-4 py-3">{row.app}</td>
-                  <td className="px-4 py-3 font-medium">{row.name}</td>
-                  <td className="px-4 py-3">{row.platform ?? '—'}</td>
+                  <td data-label="App" className="px-4 py-3">{row.app}</td>
+                  <td data-label="Event" className="px-4 py-3 font-medium">{row.name}</td>
+                  <td data-label="Platform" className="px-4 py-3">{row.platform ?? '—'}</td>
                 </tr>
               ))}
             </tbody>

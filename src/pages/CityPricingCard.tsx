@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { adminFetch } from '../lib/adminFetch';
+import { adminFetch, AdminApiError } from '../lib/adminFetch';
 
 export type RushBand = { start: string; end: string; multiplier: number };
 export type CityPricing = { nightStart: string; nightEnd: string; rushHours: RushBand[]; maxMultiplier: number };
@@ -12,6 +12,7 @@ type CityLike = {
   timezone?: string;
   center: { lng: number; lat: number };
   services: string[];
+  version?: number;
   pricing: CityPricing;
 };
 
@@ -26,6 +27,20 @@ export function CityPricingCard({ city, onSaved }: { city: CityLike; onSaved: ()
   const [p, setP] = useState<CityPricing>(city.pricing);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [conflict, setConflict] = useState(false);
+  /** What this form was filled from. Its version goes out as `expectedVersion`, so a stale tab gets a 409. */
+  const [base, setBase] = useState({ version: city.version, pricing: city.pricing });
+
+  // The city was reloaded with a newer version. Take it over unless that would hide someone else's pricing change
+  // under unsaved edits here: then the old version stays and saving reports the conflict.
+  if (city.version != null && (base.version == null || city.version > base.version)) {
+    const untouched = JSON.stringify(p) === JSON.stringify(base.pricing);
+    if (untouched || JSON.stringify(city.pricing) === JSON.stringify(base.pricing)) {
+      setBase({ version: city.version, pricing: city.pricing });
+      if (untouched) setP(city.pricing);
+    }
+  }
+
   const nightOff = p.nightStart === p.nightEnd;
 
   const setBand = (i: number, patch: Partial<RushBand>) =>
@@ -33,13 +48,14 @@ export function CityPricingCard({ city, onSaved }: { city: CityLike; onSaved: ()
 
   async function save() {
     setErr(null);
+    setConflict(false);
     if (p.rushHours.some((b) => b.start === b.end)) {
       setErr('A rush-hour band needs different start and end times.');
       return;
     }
     setSaving(true);
     try {
-      await adminFetch(`/admin/cities/${city.id}`, {
+      const saved = await adminFetch<{ version?: number }>(`/admin/cities/${city.id}`, {
         method: 'PATCH',
         body: JSON.stringify({
           name: city.name,
@@ -49,10 +65,14 @@ export function CityPricingCard({ city, onSaved }: { city: CityLike; onSaved: ()
           center: city.center,
           services: city.services,
           pricing: p,
+          ...(base.version != null ? { expectedVersion: base.version } : {}),
         }),
       });
+      // The reload has not landed yet: a second save right now must not conflict with this one.
+      setBase({ version: saved.version, pricing: p });
       onSaved();
     } catch (ex) {
+      setConflict(ex instanceof AdminApiError && ex.code === 'VERSION_CONFLICT');
       setErr(ex instanceof Error ? ex.message : 'Could not save');
     } finally {
       setSaving(false);
@@ -71,7 +91,16 @@ export function CityPricingCard({ city, onSaved }: { city: CityLike; onSaved: ()
         Customers see the reason on the fare screen (“Night fare”, “Rush hour”, “High demand”, “Heavy traffic”). The price
         is locked once they book.
       </p>
-      {err ? <div className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{err}</div> : null}
+      {err ? (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+          <span>{err}</span>
+          {conflict ? (
+            <button type="button" className="btn btn-secondary" onClick={() => window.location.reload()}>
+              Reload
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="mt-4 grid gap-6 lg:grid-cols-3">
         <fieldset>

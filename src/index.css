@@ -1,5 +1,8 @@
 @import 'tailwindcss';
 
+/* A phone held sideways: very little height. */
+@custom-variant short (@media (max-height: 500px));
+
 :root {
   /* Flat, crisp, high-contrast (docs/UI_REFERENCE.md): 85% neutral / 10% charcoal / 5% accent */
   --prila-yellow: #ffc400;
@@ -97,6 +100,16 @@
   }
   input::placeholder, textarea::placeholder { color: #94a3b8; }
 
+  /* Fingers, not a mouse (phones, tablets): everything tappable is at least 40px, and inputs are 16px so
+     iPhone and iPad do not zoom the page on focus. Google Maps draws its own buttons, so leave those alone. */
+  @media (pointer: coarse) {
+    :where(button:not([role='switch'], .gm-style button)) { min-height: 2.5rem; }
+    :where(button[role='switch'])::after { content: ''; position: absolute; inset: -0.5rem; }
+    input, select, textarea { font-size: 1rem !important; }
+    input[type='checkbox'], input[type='radio'] { width: 1.25rem; height: 1.25rem; flex-shrink: 0; }
+    :where(summary) { padding-block: 0.625rem; }
+  }
+
   /* Tables: quiet header, hairline rows, hover row */
   table { border-collapse: separate; border-spacing: 0; }
   th { white-space: nowrap; }
@@ -161,6 +174,11 @@
   }
   .btn-sm { min-height: 2rem; padding: 0 0.75rem; border-radius: var(--r-sm); font-size: 0.8125rem; }
   .btn:disabled { opacity: 0.5; box-shadow: none; }
+  @media (pointer: coarse) {
+    .btn, .field { min-height: 2.75rem; }
+    .btn-sm { min-height: 2.5rem; }
+    .btn-link { min-height: 0; }
+  }
 
   /* Textured primary (Cult UI texture-button look): soft top-lit gradient, inner highlight, hairline edge. */
   .btn-primary {
@@ -214,7 +232,7 @@
     font-size: 1rem; /* 16px: stops iOS Safari zooming on focus */
     box-shadow: inset 0 1px 1px rgba(15, 23, 42, 0.03);
   }
-  @media (min-width: 640px) { .field { font-size: 0.875rem; } }
+  @media (min-width: 640px) and (pointer: fine) { .field { font-size: 0.875rem; } }
   .field:hover { border-color: #cbd5e1; }
   .field-bad { border-color: #fb7185; }
 
@@ -251,6 +269,44 @@
   .badge-warn { background: #fef3c7; color: #b45309; }
   .badge-info { background: #e0f2fe; color: #0369a1; }
   .badge-accent { background: var(--prila-purple-soft); color: var(--prila-purple); }
+}
+
+/* Wide tables: when the box around them is too narrow (phones, tablets, beside a side panel) every row becomes a
+   small card with the column name above each value, so nothing is hidden off-screen.
+   Use: <div className="stack-box surface"><table className="stack-table"> … <td data-label="Column">. */
+.stack-box { container-type: inline-size; }
+@container (max-width: 51rem) {
+  .stack-table, .stack-table tbody { display: block; min-width: 0; }
+  .stack-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .stack-table tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(7.25rem, 1fr));
+    gap: 0.75rem 1rem;
+    padding: 0.875rem 1rem;
+    border-top: 1px solid var(--prila-border-soft);
+  }
+  .stack-table tbody tr:first-child { border-top: 0; }
+  .stack-table td {
+    display: block;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .stack-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.125rem;
+    font: 500 0.75rem/1rem 'Plus Jakarta Sans', system-ui, sans-serif;
+    text-transform: none;
+    color: var(--prila-muted);
+  }
+  /* Long text and action buttons take the full row. */
+  .stack-table td[data-wide], .stack-table td[colspan] { grid-column: 1 / -1; }
+  .stack-table td:empty { display: none; }
 }
 
 /* Print / Save as PDF: a clean report, no chrome */

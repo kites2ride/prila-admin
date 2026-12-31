@@ -934,7 +934,7 @@ export function ZonesPage({
           'This takes effect immediately and is recorded in the audit log. It cannot be undone.',
         ].join('\n')}
         confirmLabel={isLastZone && alsoDeleteCity ? 'Delete zone and city' : 'Delete zone'}
-        onConfirm={() => void remove()}
+        onConfirm={() => remove()}
         onCancel={() => setDeleteOpen(false)}
       >
         {isLastZone && city ? (
@@ -950,7 +950,7 @@ export function ZonesPage({
         title={editingId ? 'Save zone changes?' : 'Create zone?'}
         body={confirmBody}
         confirmLabel="Save zone"
-        onConfirm={() => void save()}
+        onConfirm={() => save()}
         onCancel={() => setConfirmOpen(false)}
       />
     </div>

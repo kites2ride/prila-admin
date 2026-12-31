@@ -102,7 +102,7 @@ export function OverviewPage() {
           </p>
         </div>
         <div className="surface flex w-full flex-wrap items-end gap-2 p-2.5 sm:w-auto">
-          <label className="min-w-[8rem] flex-1 text-xs font-medium text-slate-500 sm:flex-none">
+          <label className="min-w-[9rem] flex-1 text-xs font-medium text-slate-500 sm:flex-none">
             From
             <input
               type="date"
@@ -112,7 +112,7 @@ export function OverviewPage() {
               onChange={(e) => setFrom(e.target.value)}
             />
           </label>
-          <label className="min-w-[8rem] flex-1 text-xs font-medium text-slate-500 sm:flex-none">
+          <label className="min-w-[9rem] flex-1 text-xs font-medium text-slate-500 sm:flex-none">
             To
             <input
               type="date"

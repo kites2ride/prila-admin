@@ -10,7 +10,7 @@ import ParticleButton, { type ParticleButtonStatus } from '../components/fx/Part
 import { PrilaLogo } from '../components/PrilaLogo';
 
 export function LoginPage() {
-  const [email, setEmail] = useState('ops@prila.local');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<ParticleButtonStatus>('idle');
@@ -45,7 +45,7 @@ export function LoginPage() {
     'mt-1.5 w-full rounded-xl border border-[var(--prila-border)] bg-white px-3.5 py-2.5 text-sm hover:border-slate-300';
 
   return (
-    <div className="grid min-h-screen bg-[var(--prila-bg)] lg:grid-cols-[1.05fr_1fr]">
+    <div className="grid min-h-dvh bg-[var(--prila-bg)] lg:grid-cols-[1.05fr_1fr]">
       <aside className="login-brand relative hidden flex-col justify-between overflow-hidden p-12 lg:flex">
         <AnimatedGridPattern
           numSquares={22}
@@ -105,7 +105,7 @@ export function LoginPage() {
             pendingLabel="Signing in"
             successLabel="Welcome"
             errorLabel="Try again"
-            className="mt-2 w-full"
+            className="mt-2 !w-full"
           >
             Sign in
           </ParticleButton>

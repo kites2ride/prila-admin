@@ -389,7 +389,7 @@ export function SupportSettingsPage() {
           label="SOS Ops Alert Number (optional)"
           htmlFor={id('sn')}
           error={shown.sosNotify}
-          hint="Saved for future SMS alerts (real-time Admin banner and push alerts are active now)"
+          hint="Gets an SMS at once when anybody presses SOS. The SMS works only after the SOS template is set on the server (MSG91_SOS_TEMPLATE_ID)."
         >
           <input
             id={id('sn')}

@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Pager } from './Pager';
 import { Badge, StatusBadge } from './ui';
-import { Kpi, RideCard } from './CustomerRideHistoryModal';
+import { Kpi, RideCard, scrollToFirstRide } from './CustomerRideHistoryModal';
 import { useAdminQuery } from '../lib/useAdminQuery';
 import { formatDate, formatDateTime, formatInr, formatTime, shortAddress } from '../lib/format';
 
@@ -58,7 +59,6 @@ const PAYMENTS = [
 ] as const;
 const SERVICE_LABEL: Record<string, string> = { bike: 'Bike', auto: 'Auto', parcel: 'Parcel', logistics: 'Logistics' };
 const PAY_LABEL: Record<string, string> = { cash: 'Cash', upi: 'UPI', credits: 'Credits' };
-const LIMIT = 20;
 
 /** Centered pop-up: one pilot's trips with all-time fare / earnings / fee totals, for dues reconciliation. */
 export function PilotRideHistoryModal({ pilot, onClose }: { pilot: Pilot; onClose: () => void }) {
@@ -66,6 +66,12 @@ export function PilotRideHistoryModal({ pilot, onClose }: { pilot: Pilot; onClos
   const [service, setService] = useState('');
   const [payment, setPayment] = useState('');
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
+  const listRef = useRef<HTMLDivElement>(null);
+  const goTo = (p: number) => {
+    setPage(p);
+    scrollToFirstRide(listRef.current);
+  };
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -75,7 +81,7 @@ export function PilotRideHistoryModal({ pilot, onClose }: { pilot: Pilot; onClos
     return () => window.removeEventListener('keydown', h);
   }, [onClose]);
 
-  const qs = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
+  const qs = new URLSearchParams({ page: String(page), limit: String(limit) });
   if (status) qs.set('status', status);
   if (service) qs.set('serviceType', service);
   if (payment) qs.set('paymentMethod', payment);
@@ -85,9 +91,16 @@ export function PilotRideHistoryModal({ pilot, onClose }: { pilot: Pilot; onClos
   const s = data?.summary;
   const pg = data?.pagination;
   const name = pilot.name || pilot.phone;
+
+  // The list got shorter and this page is gone: show the last page that still exists.
+  const lastPage = pg ? Math.max(1, Math.ceil(pg.total / limit)) : page;
+  useEffect(() => {
+    if (page > lastPage) setPage(lastPage);
+  }, [page, lastPage]);
+
   const reset = (fn: () => void) => {
     fn();
-    setPage(1);
+    goTo(1);
   };
 
   return (
@@ -102,9 +115,9 @@ export function PilotRideHistoryModal({ pilot, onClose }: { pilot: Pilot; onClos
         role="dialog"
         aria-modal="true"
         aria-label={`${name} ride history`}
-        className="prila-pop flex h-[94dvh] w-full flex-col overflow-hidden rounded-t-2xl border sm:h-[88dvh] sm:w-[92vw] sm:max-w-7xl sm:rounded-2xl border border-[var(--prila-border)] bg-white shadow-[var(--prila-shadow-pop)]"
+        className="prila-pop flex h-[94dvh] w-full flex-col overflow-hidden rounded-t-2xl border sm:h-[88dvh] short:!h-[96dvh] sm:w-[92vw] sm:max-w-7xl sm:rounded-2xl border border-[var(--prila-border)] bg-white shadow-[var(--prila-shadow-pop)]"
       >
-        <header className="sticky top-0 z-10 flex shrink-0 items-start justify-between gap-3 border-b border-[var(--prila-border)] px-4 py-3 sm:px-5 sm:py-4">
+        <header className="sticky top-0 z-10 flex shrink-0 items-start justify-between gap-3 border-b border-[var(--prila-border)] px-4 py-3 sm:px-5 sm:py-4 short:!py-2">
           <div className="min-w-0">
             <h2 className="truncate text-lg font-semibold text-[var(--prila-ink)]">{name}</h2>
             <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-sm text-slate-500">
@@ -123,7 +136,7 @@ export function PilotRideHistoryModal({ pilot, onClose }: { pilot: Pilot; onClos
           </button>
         </header>
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain sm:overflow-visible">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
         <div className="grid shrink-0 grid-cols-2 gap-2 border-b border-[var(--prila-border)] px-3 py-3 sm:grid-cols-4 sm:gap-3 sm:px-5">
           <Kpi
             label="Total trips"
@@ -167,7 +180,7 @@ export function PilotRideHistoryModal({ pilot, onClose }: { pilot: Pilot; onClos
           </div>
         </div>
 
-        <div className="min-h-[14rem] sm:flex-1 sm:overflow-auto">
+        <div ref={listRef} className="min-h-[14rem] sm:flex-1 sm:overflow-auto">
           {error ? (
             <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
               <p className="text-sm text-red-600" role="alert">{error}</p>
@@ -175,7 +188,7 @@ export function PilotRideHistoryModal({ pilot, onClose }: { pilot: Pilot; onClos
             </div>
           ) : (
             <>
-            <ul className="space-y-2.5 p-3 md:hidden">
+            <ul className="grid gap-2.5 p-3 sm:grid-cols-2 xl:hidden">
               {loading && !data
                 ? Array.from({ length: 3 }, (_, i) => <li key={i} aria-hidden="true" className="h-28 animate-pulse rounded-lg bg-slate-200/70" />)
                 : (data?.rides ?? []).map((r) => (
@@ -217,7 +230,7 @@ export function PilotRideHistoryModal({ pilot, onClose }: { pilot: Pilot; onClos
                     />
                   ))}
             </ul>
-            <table className="hidden w-full text-left text-sm md:table">
+            <table className="hidden w-full text-left text-sm xl:table">
               <thead className="sticky top-0 z-[1] bg-slate-50 text-xs text-slate-500">
                 <tr>
                   <th className="whitespace-nowrap px-4 py-2.5">Booked</th>
@@ -299,13 +312,20 @@ export function PilotRideHistoryModal({ pilot, onClose }: { pilot: Pilot; onClos
         </div>
         </div>
 
-        {pg && pg.total > LIMIT ? (
-          <footer className="sticky bottom-0 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--prila-border)] px-4 py-3 text-sm sm:px-5">
-            <span className="tabular-nums text-slate-500">Page {pg.page} of {pg.totalPages} · {pg.total} rides</span>
-            <div className="flex gap-2">
-              <button type="button" className="btn btn-secondary btn-sm" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>Prev</button>
-              <button type="button" className="btn btn-secondary btn-sm" disabled={page >= pg.totalPages || loading} onClick={() => setPage((p) => p + 1)}>Next</button>
-            </div>
+        {pg && pg.total > 0 ? (
+          <footer className="sticky bottom-0 shrink-0 border-t border-[var(--prila-border)] px-4 py-3 sm:px-5 short:!py-1.5">
+            <Pager
+              page={page}
+              limit={limit}
+              total={pg.total}
+              onPage={goTo}
+              onLimit={(n) => {
+                setLimit(n);
+                goTo(1);
+              }}
+              busy={loading}
+              noun="rides"
+            />
           </footer>
         ) : null}
       </div>

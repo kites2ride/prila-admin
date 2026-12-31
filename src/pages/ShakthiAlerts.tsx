@@ -136,12 +136,13 @@ export function ShakthiAlerts() {
         confirmLabel={pending?.action === 'suspend' ? 'Suspend Pilot' : 'Block Shakthi'}
         onCancel={() => setPending(null)}
         onConfirm={() => {
-          if (!pending) return;
+          if (!pending) return undefined;
           if (pending.action === 'suspend' && pending.alert.pilot) {
-            void run(`/admin/pilots/${pending.alert.pilot.id}/shakthi-suspend`, { reason: 'Shakthi identity mismatch' });
+            return run(`/admin/pilots/${pending.alert.pilot.id}/shakthi-suspend`, { reason: 'Shakthi identity mismatch' });
           } else if (pending.alert.rider) {
-            void run(`/admin/riders/${pending.alert.rider.id}/shakthi/block`);
+            return run(`/admin/riders/${pending.alert.rider.id}/shakthi/block`);
           }
+          return undefined;
         }}
       />
     </section>

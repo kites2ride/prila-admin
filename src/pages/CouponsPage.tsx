@@ -286,8 +286,8 @@ export function CouponsPage() {
                       <Badge tone={STATUS_TONE[c.status]}>{STATUS_LABEL[c.status]}</Badge>
                       {toggle}
                     </span>
-                    <button type="button" className="btn btn-secondary btn-sm min-h-11 flex-1 md:min-h-8 md:flex-none" onClick={() => setLimits(c)}>Edit limits</button>
-                    <button type="button" className="btn btn-secondary btn-sm min-h-11 flex-1 md:min-h-8 md:flex-none" onClick={() => setViewing(c)}>Redemptions</button>
+                    <button type="button" className="btn btn-secondary btn-sm flex-1 max-md:min-h-11 md:flex-none" onClick={() => setLimits(c)}>Edit limits</button>
+                    <button type="button" className="btn btn-secondary btn-sm flex-1 max-md:min-h-11 md:flex-none" onClick={() => setViewing(c)}>Redemptions</button>
                   </div>
                 </article>
               );
@@ -335,8 +335,8 @@ export function CouponsPage() {
           <p className="text-sm text-[var(--prila-muted)]">No coupons in this tab.</p>
         ) : (
           <>
-            {/* Desktop */}
-            <div className="surface hidden overflow-x-auto md:block">
+            {/* Wide screens */}
+            <div className="surface hidden overflow-x-auto xl:block">
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr>
@@ -378,8 +378,8 @@ export function CouponsPage() {
               </table>
             </div>
 
-            {/* Mobile */}
-            <div className="space-y-3 md:hidden">
+            {/* Phones and tablets */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:hidden">
               {shown.map((c) => (
                 <section key={c.id} className="surface space-y-3 p-4">
                   <div className="flex items-start justify-between gap-3">
@@ -421,7 +421,7 @@ export function CouponsPage() {
         }
         confirmLabel={pendingEnabled ? 'Turn on' : 'Turn off'}
         onCancel={() => setPendingEnabled(null)}
-        onConfirm={() => pendingEnabled !== null && void applyMaster(pendingEnabled)}
+        onConfirm={() => (pendingEnabled !== null ? applyMaster(pendingEnabled) : undefined)}
       />
 
       {editing ? (

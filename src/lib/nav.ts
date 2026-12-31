@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react';
 import {
   Bell, BellRing, Bike, Flame, FileText, Gauge, Hexagon, IndianRupee, Landmark, LayoutDashboard,
-  LifeBuoy, PhoneCall, Map, Images, Ticket, MapPinned, Megaphone, Radio, Receipt, Route, Gift, ScrollText, ShieldCheck, Siren,
+  LifeBuoy, MessagesSquare, PhoneCall, Map, Images, Ticket, MapPinned, Megaphone, Radio, Receipt, Route, Gift, ScrollText, ShieldCheck, Siren,
   SlidersHorizontal, Smartphone, Users, BarChart3, Send, ToggleRight, Wallet, Wrench,
 } from 'lucide-react';
 import type { RouteId } from './pathRouter';
@@ -9,7 +9,7 @@ import type { RouteId } from './pathRouter';
 export type NavIcon = ComponentType<{ size?: number; strokeWidth?: number; 'aria-hidden'?: boolean; className?: string }>;
 
 export const NAV_ICONS: Record<string, NavIcon> = {
-  overview: LayoutDashboard, 'live-map': Map, rides: Route, kyc: ShieldCheck, sos: Siren, support: LifeBuoy,
+  overview: LayoutDashboard, 'live-map': Map, rides: Route, kyc: ShieldCheck, sos: Siren, support: LifeBuoy, 'support-tickets': MessagesSquare,
   pilots: Bike, customers: Users, 'pilot-quality': Gauge, payouts: Wallet, 'services-fares': IndianRupee, 'service-control': ToggleRight,
   analytics: BarChart3, reports: FileText, surge: Flame, maps: Receipt, 'home-promo': Megaphone, coupons: Ticket, ads: Images, push: Bell, broadcast: Send, nudges: BellRing,
   'app-config': SlidersHorizontal, dispatch: Radio, 'service-areas': MapPinned,
@@ -27,6 +27,7 @@ export const NAV_GROUPS: { label: string; divider?: boolean; items: { id: RouteI
       { id: 'customers', label: 'Customers' },
       { id: 'sos', label: 'SOS alerts' },
       { id: 'kyc', label: 'KYC review' },
+      { id: 'support-tickets', label: 'Support tickets' },
       { id: 'support', label: 'Support' },
     ],
   },
